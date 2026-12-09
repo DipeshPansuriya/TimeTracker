@@ -45,6 +45,9 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     /// <summary>Raised when a threshold is first crossed, so the shell can notify (§22).</summary>
     public event Action<string, string>? Notify;
 
+    /// <summary>Raised after Settings are saved, from any window, so the shell can re-apply them.</summary>
+    public event Action? SettingsSaved;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     // ── state the view binds to ───────────────────────────────────────────────
@@ -386,6 +389,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         _policy = policy;
         _prefs = preferences;
         Refresh();
+        SettingsSaved?.Invoke();
     }
 
     /// <summary>

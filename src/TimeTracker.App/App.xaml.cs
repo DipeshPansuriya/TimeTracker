@@ -15,6 +15,7 @@ public partial class App : System.Windows.Application
     private MainWindow? _widget;
     private WidgetViewModel? _model;
     private DispatcherTimer? _tick;
+    private HotkeyHost? _hotkey;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -41,6 +42,11 @@ public partial class App : System.Windows.Application
 
         BuildTray();
 
+        _hotkey = new HotkeyHost();
+        _hotkey.Pressed += StartTaskFromHotkey;
+        _model.SettingsSaved += ApplyHotkey;
+        ApplyHotkey();
+
         _widget = new MainWindow { DataContext = _model };
         _widget.Bind(_model);
         PositionBottomRight(_widget);
@@ -59,6 +65,51 @@ public partial class App : System.Windows.Application
 
         AskAboutUnclosedDay();
         AskToStartTheDay();
+    }
+
+    /// <summary>(Re)registers the global new-task shortcut from the saved settings (issue #8).</summary>
+    private void ApplyHotkey()
+    {
+        if (_model is null || _hotkey is null) return;
+
+        var gesture = _model.Preferences.NewTaskHotkey;
+        if (!_hotkey.Register(gesture))
+            ShowBalloon("Shortcut not available",
+                $"{gesture} is already used by another program. Pick a different one in Settings.");
+    }
+
+    /// <summary>
+    /// The global shortcut: opens the new-task dialog without the widget. Only one such
+    /// dialog is ever open; a second press just brings it forward.
+    /// </summary>
+    private void StartTaskFromHotkey()
+    {
+        if (_model is null) return;
+
+        if (Windows.OfType<NewTaskWindow>().FirstOrDefault() is { } open)
+        {
+            open.Activate();
+            return;
+        }
+
+        _model.Refresh();
+        if (!_model.DayStarted && !_model.DayComplete) AskToStartTheDay();
+
+        if (!_model.CanTrack)
+        {
+            ShowBalloon("Time tracker",
+                _model.DayComplete ? "Today is already complete." : "Start your day first.");
+            return;
+        }
+
+        var dialog = new NewTaskWindow(_model.Log.CurrentCustomer, _model.RecentCustomers())
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Topmost = true          // it is opened from another app, so it must appear on top
+        };
+
+        if (dialog.ShowDialog() == true)
+            _model.StartTask(dialog.TaskTitle, dialog.Customer, dialog.Description);
     }
 
     /// <summary>
@@ -297,6 +348,7 @@ public partial class App : System.Windows.Application
     protected override void OnExit(ExitEventArgs e)
     {
         _tick?.Stop();
+        _hotkey?.Dispose();
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
         _database?.Dispose();
         base.OnExit(e);
