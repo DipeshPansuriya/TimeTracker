@@ -63,6 +63,9 @@ public partial class App : System.Windows.Application
         };
         _tick.Start();
 
+        // Before the morning prompt, so its default start time is the one the user just gave.
+        RunFirstRunWizard();
+
         AskAboutUnclosedDay();
         AskToStartTheDay();
     }
@@ -110,6 +113,20 @@ public partial class App : System.Windows.Application
 
         if (dialog.ShowDialog() == true)
             _model.StartTask(dialog.TaskTitle, dialog.Customer, dialog.Description);
+    }
+
+    /// <summary>
+    /// Issue #9: a brand-new install asks three questions once, rather than starting the
+    /// morning prompt on defaults. Closing the window counts as keeping the defaults.
+    /// </summary>
+    private void RunFirstRunWizard()
+    {
+        if (_model is null || !_model.IsFirstRun()) return;
+
+        var wizard = new SetupWizardWindow();
+        wizard.ShowDialog();
+        _model.CompleteFirstRun(wizard.Policy);
+        Log($"firstRun wizard answered={wizard.Policy is not null}");
     }
 
     /// <summary>
