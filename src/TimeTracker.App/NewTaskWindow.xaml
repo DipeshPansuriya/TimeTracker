@@ -23,7 +23,11 @@
                 <TextBox x:Name="TitleBox" Style="{StaticResource DialogInput}"/>
 
                 <TextBlock Text="CUSTOMER" Style="{StaticResource DialogLabel}"/>
-                <TextBox x:Name="CustomerBox" Style="{StaticResource DialogInput}"/>
+                <!-- Editable, so a new customer can still be typed; the list offers earlier ones. -->
+                <ComboBox x:Name="CustomerBox" IsEditable="True" IsTextSearchEnabled="True"
+                          StaysOpenOnEdit="True" FontSize="14" FontFamily="Segoe UI"
+                          Padding="8,6" Margin="0,0,0,14"
+                          BorderBrush="{StaticResource Hairline}"/>
 
                 <TextBlock Text="DESCRIPTION (OPTIONAL)" Style="{StaticResource DialogLabel}"/>
                 <TextBox x:Name="DescriptionBox" Style="{StaticResource DialogInput}"

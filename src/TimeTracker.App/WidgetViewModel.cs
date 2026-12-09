@@ -169,6 +169,9 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         Refresh();
     }
 
+    /// <summary>Customers from earlier tasks, newest first, for the new-task suggestions.</summary>
+    public IReadOnlyList<string> RecentCustomers(int limit = 50) => _repo.RecentCustomers(limit);
+
     /// <summary>The unclosed-day prompt: nothing is ever guessed, the user states the time.</summary>
     public DateOnly? UnclosedDay() => _repo.FindUnclosedDayBefore(DateOnly.FromDateTime(_clock()));
 
