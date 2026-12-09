@@ -178,7 +178,7 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// Appends a line to %LOCALAPPDATA%\TimeTrackerpp.log.
+    /// Appends a line to %LOCALAPPDATA%\TimeTracker\app.log.
     /// </summary>
     /// <remarks>
     /// A desktop application that misbehaves on someone else's machine is undiagnosable
