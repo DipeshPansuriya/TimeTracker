@@ -50,7 +50,8 @@ if (Test-Path $claudeConfig) {
     if ($config.PSObject.Properties['mcpServers'] -and
         $config.mcpServers.PSObject.Properties['timetracker']) {
         $config.mcpServers.PSObject.Properties.Remove('timetracker')
-        $config | ConvertTo-Json -Depth 10 | Set-Content $claudeConfig -Encoding utf8
+        Copy-Item -LiteralPath $claudeConfig -Destination "$claudeConfig.$(Get-Date -Format 'yyyyMMdd-HHmmss').bak"
+        [IO.File]::WriteAllText($claudeConfig, ($config | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding($false)))
         Write-Host '  unregistered the MCP server from Claude Desktop'
     }
 }
