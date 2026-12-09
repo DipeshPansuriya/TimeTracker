@@ -320,29 +320,18 @@ public partial class App : System.Windows.Application
         => _tray?.ShowBalloonTip(5000, title, message, Forms.ToolTipIcon.Info);
 
     /// <summary>
-    /// Parks the widget above the tray, using its measured height rather than a guess.
+    /// First placement: bottom right of the primary display, using the widget's measured
+    /// height rather than a guess. From then on <see cref="WidgetPlacer"/> owns position, so
+    /// the widget stays on whichever monitor it is dragged to (issue #1).
     /// </summary>
-    /// <remarks>
-    /// This used to subtract a hard-coded 420px. Adding a row of buttons made the widget
-    /// taller and it started hanging off the bottom of the screen — the classic cost of a
-    /// magic number standing in for a measurement.
-    /// </remarks>
     private static void PositionBottomRight(Window window)
     {
         var area = SystemParameters.WorkArea;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+        window.Left = area.Right - window.Width - 16;
+        window.Top = Math.Max(area.Top + 8, area.Bottom - height - 12);
 
-        void Park()
-        {
-            var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
-            window.Left = area.Right - window.Width - 16;
-            window.Top = Math.Max(area.Top + 8, area.Bottom - height - 12);
-        }
-
-        Park();
-
-        // SizeToContent means the final height is not known until it has been laid out,
-        // so park again once it is.
-        window.SizeChanged += (_, _) => Park();
+        WidgetPlacer.Attach(window);
     }
 
     protected override void OnExit(ExitEventArgs e)
