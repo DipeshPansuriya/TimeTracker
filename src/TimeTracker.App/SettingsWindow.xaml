@@ -73,6 +73,13 @@
                 <TextBlock Text="TASK STATUSES I USE" Style="{StaticResource DialogLabel}"/>
                 <UniformGrid x:Name="StatusGrid" Columns="3" Margin="0,0,0,20"/>
 
+                <TextBlock Text="NEW-TASK SHORTCUT (WORKS FROM ANY APP)" Style="{StaticResource DialogLabel}"/>
+                <TextBox x:Name="HotkeyBox" Style="{StaticResource DialogInput}"
+                         FontFamily="Consolas" FontSize="15" Margin="0,0,0,4"/>
+                <TextBlock Text="For example Ctrl+Alt+T or Ctrl+Shift+F9. Type off to turn it off."
+                           Foreground="#6B7280" FontSize="12" FontFamily="Segoe UI"
+                           Margin="0,0,0,20"/>
+
                 <!-- ── notifications (§22) ── -->
                 <TextBlock Text="NOTIFICATIONS" Style="{StaticResource SectionLabel}"/>
                 <Border Height="1" Background="#E4E6EA" Margin="0,0,0,14"/>

@@ -1,0 +1,59 @@
+<Window x:Class="TimeTracker.App.SetupWizardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Welcome" Width="460" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" ShowInTaskbar="True"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent">
+
+    <Border Background="White" CornerRadius="8" BorderThickness="1" BorderBrush="#E4E6EA">
+        <Border.Effect>
+            <DropShadowEffect Color="#16181D" BlurRadius="28" ShadowDepth="6" Opacity="0.22"/>
+        </Border.Effect>
+
+        <StackPanel>
+            <Border Height="3" Background="#F2A03D" CornerRadius="8,8,0,0"/>
+
+            <StackPanel Margin="26,20,26,22" MouseLeftButtonDown="OnDrag">
+                <TextBlock Text="TIME TRACKER" Foreground="#6B7280" FontSize="10"
+                           FontWeight="SemiBold" FontFamily="Segoe UI"/>
+                <TextBlock Text="Welcome" Foreground="#16181D" FontSize="24"
+                           FontWeight="Bold" FontFamily="Segoe UI" Margin="0,2,0,2"/>
+                <TextBlock Text="Three quick answers so the widget matches your working day. You can change any of them later in Settings."
+                           Foreground="#6B7280" FontSize="12" FontFamily="Segoe UI"
+                           TextWrapping="Wrap" Margin="0,0,0,20"/>
+
+                <Grid Margin="0,0,0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="USUAL START" Style="{StaticResource DialogLabel}"/>
+                        <TextBox x:Name="StartBox" Style="{StaticResource DialogInput}"
+                                 FontFamily="Consolas" FontSize="15"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="FULL DAY (HOURS)" Style="{StaticResource DialogLabel}"/>
+                        <TextBox x:Name="FullDayBox" Style="{StaticResource DialogInput}"
+                                 FontFamily="Consolas" FontSize="15"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="WORKING DAYS" Style="{StaticResource DialogLabel}"/>
+                <UniformGrid x:Name="DayGrid" Columns="7" Margin="0,0,0,18"/>
+
+                <TextBlock x:Name="ErrorText" Foreground="#C0392B" FontSize="12"
+                           FontFamily="Segoe UI" Margin="0,0,0,10" Visibility="Collapsed"
+                           TextWrapping="Wrap"/>
+
+                <Grid>
+                    <Button Content="Use defaults" Click="OnSkip"
+                            HorizontalAlignment="Left" Style="{StaticResource DialogGhost}"/>
+                    <Button Content="Finish" Click="OnFinish" IsDefault="True"
+                            HorizontalAlignment="Right" Style="{StaticResource DialogPrimary}"/>
+                </Grid>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

@@ -102,4 +102,62 @@ public class ExportTests
         Assert.Equal(2, lines.Length);                        // header + a zero total
         Assert.StartsWith("TOTAL", lines[1], StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("=HYPERLINK(\"http://x\")")]
+    [InlineData("+1+1")]
+    [InlineData("-2+3")]
+    [InlineData("@SUM(A1)")]
+    [InlineData("\tcmd")]
+    [InlineData("\rcmd")]
+    public void ActivityTextStartingWithAFormulaTriggerIsNeutralised(string text)
+    {
+        // A cell starting with = + - @ tab or CR runs as a formula when the CSV is opened in
+        // Excel. Text can come from an AI agent via the MCP server, so it is untrusted.
+        var log = ActivityLog.Empty(new DateOnly(2026, 8, 26))
+            .Start(text, text, On(26, 10, 0));
+
+        var csv = TimesheetExport.ActivitiesToCsv(log, On(26, 11, 0));
+        var row = csv.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[1];
+
+        // Every field that held the text now begins with a single quote (maybe after a CSV
+        // opening quote), so no cell begins with a trigger character.
+        Assert.DoesNotContain(",=", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",+", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",-", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",@", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",\t", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",\"=", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",\"+", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",\"-", row, StringComparison.Ordinal);
+        Assert.DoesNotContain(",\"@", row, StringComparison.Ordinal);
+        Assert.Contains("'" , row, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADayNoteStartingWithAFormulaTriggerIsNeutralised()
+    {
+        var csv = TimesheetExport.DaysToCsv([Day(24, new TimeSpan(8, 0, 0), note: "=1+1")]);
+
+        Assert.EndsWith("'=1+1" + Environment.NewLine, csv.Split(Environment.NewLine)[1] + Environment.NewLine,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(",=1+1", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NumericAndTimeCellsAreLeftIntact()
+    {
+        var log = ActivityLog.Empty(new DateOnly(2026, 8, 26))
+            .Start("Plain task", "Contoso", On(26, 10, 0));
+
+        var csv = TimesheetExport.ActivitiesToCsv(log, On(26, 12, 30));
+        var row = csv.Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries)[1];
+
+        Assert.Contains(",2026-08-26,", row, StringComparison.Ordinal);
+        Assert.Contains(",10:00,", row, StringComparison.Ordinal);
+        Assert.Contains(",02:30,", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("'2026", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("'10:00", row, StringComparison.Ordinal);
+        Assert.DoesNotContain("'02:30", row, StringComparison.Ordinal);
+    }
 }

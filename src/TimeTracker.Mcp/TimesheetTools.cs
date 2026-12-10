@@ -34,6 +34,14 @@ public sealed class TimesheetTools(TimesheetRepository repo)
     /// the same log and both allocate the same sequence — and because the activity id is the
     /// primary key, the second write would silently overwrite the first rather than fail.
     /// Observed, not theorised: two calls issued together both returned ACT-20260826-000001.
+    /// <para>
+    /// <b>Known limit:</b> this lock is per process. The widget and this server are separate
+    /// processes on one database, so a write from each at the same instant can still allocate
+    /// the same id, and the upsert on the id then overwrites one of them. Closing that needs
+    /// the id allocated and inserted inside one SQL transaction (BEGIN IMMEDIATE, plain INSERT
+    /// for new rows) in <c>TimesheetRepository.SaveActivities</c>, which is a storage change
+    /// and is tracked rather than done here. See SECURITY.md, known limitations.
+    /// </para>
     /// </remarks>
     private static readonly Lock Gate = new();
 
@@ -113,6 +121,7 @@ public sealed class TimesheetTools(TimesheetRepository repo)
         if (!TimeEntry.TryParse(start, out var from)) return $"'{start}' is not a time.";
         if (!TimeEntry.TryParse(end, out var to)) return $"'{end}' is not a time.";
         if (to <= from) return "End time must be after start time.";
+        if (ActivityInputLimits.Check(title, customer, description) is { } tooBig) return tooBig;
 
         lock (Gate)
         {
@@ -149,6 +158,8 @@ public sealed class TimesheetTools(TimesheetRepository repo)
         [Description("Customer or project. Omit to keep the current one.")] string? customer = null,
         [Description("Optional longer description.")] string? description = null)
     {
+        if (ActivityInputLimits.Check(title, customer, description) is { } tooBig) return tooBig;
+
         lock (Gate)
         {
             if (repo.LoadDay(Today)?.StartedAt is null)
@@ -178,14 +189,20 @@ public sealed class TimesheetTools(TimesheetRepository repo)
         [Description("Completed, OnHold, Blocked or Cancelled. Defaults to Completed.")]
         string status = "Completed")
     {
-        var log = repo.LoadActivities(Today);
-        if (log.Current is not { } current) return "Nothing is running.";
+        // Same read-modify-write as the other tools, so it takes the same gate. Enum.IsDefined
+        // because TryParse also accepts numbers such as "99".
+        lock (Gate)
+        {
+            var log = repo.LoadActivities(Today);
+            if (log.Current is not { } current) return "Nothing is running.";
 
-        if (!Enum.TryParse<ActivityStatus>(status, ignoreCase: true, out var parsed))
-            return $"'{status}' is not a status. This user has: {StatusList()}.";
+            if (!Enum.TryParse<ActivityStatus>(status, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(parsed))
+                return $"'{status}' is not a status. This user has: {StatusList()}.";
 
-        repo.SaveActivities(log.CompleteCurrent(DateTime.Now, parsed));
-        return $"Closed {current.Id}: {current.Title} as {parsed} at {DateTime.Now:HH\\:mm}.";
+            repo.SaveActivities(log.CompleteCurrent(DateTime.Now, parsed));
+            return $"Closed {current.Id}: {current.Title} as {parsed} at {DateTime.Now:HH\\:mm}.";
+        }
     }
 
     [McpServerTool(Name = "amend_activity")]
@@ -216,10 +233,13 @@ public sealed class TimesheetTools(TimesheetRepository repo)
             newEnd = DateTime.Today.Add(e.ToTimeSpan());
         }
 
+        if (ActivityInputLimits.Check(title, customer, null) is { } tooBig) return tooBig;
+
         ActivityStatus? newStatus = null;
         if (status is not null)
         {
-            if (!Enum.TryParse<ActivityStatus>(status, ignoreCase: true, out var parsed))
+            if (!Enum.TryParse<ActivityStatus>(status, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(parsed))
                 return $"'{status}' is not a status. Use Completed, InProgress, OnHold, " +
                        "Blocked or Cancelled.";
             newStatus = parsed;

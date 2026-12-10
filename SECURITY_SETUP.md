@@ -1,5 +1,10 @@
 # Security Configuration Setup Guide
 
+> **Status note (2026-12):** this document describes the intended policy. What exists today:
+> `.github/workflows/ci.yml` (build and Core tests), `.github/workflows/codeql.yml` and
+> `.github/dependabot.yml`. SonarQube, a lint job, a branch-name check and required review
+> approvals are **not** configured. See [SECURITY.md](SECURITY.md) for the verified list.
+
 Complete step-by-step guide to configure all security features for TimeTracker.
 
 ## Table of Contents

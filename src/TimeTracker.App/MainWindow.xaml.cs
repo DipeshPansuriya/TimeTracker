@@ -68,7 +68,7 @@ public partial class MainWindow : Window
 
         // The current customer is offered as the default, so an unchanged customer costs
         // nothing to confirm and a changed one is a single edit.
-        var dialog = new NewTaskWindow(_model.Log.CurrentCustomer) { Owner = this };
+        var dialog = new NewTaskWindow(_model.Log.CurrentCustomer, _model.RecentCustomers()) { Owner = this };
         if (dialog.ShowDialog() == true)
             _model.StartTask(dialog.TaskTitle, dialog.Customer, dialog.Description);
     }
