@@ -15,9 +15,9 @@ public sealed class RecentCustomersTests : IDisposable
 
     public RecentCustomersTests()
     {
-        _dir = Path.Combine(Path.GetTempPath(), "tt-tests", Guid.NewGuid().ToString("N"));
+        _dir = Path.Join(Path.GetTempPath(), "tt-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
-        _db = new TimeTrackerDatabase(Path.Combine(_dir, "test.db"), "0123456789abcdef0123456789abcdef");
+        _db = new TimeTrackerDatabase(Path.Join(_dir, "test.db"), "0123456789abcdef0123456789abcdef");
         _db.Migrate();
         _repo = new TimesheetRepository(_db);
     }
