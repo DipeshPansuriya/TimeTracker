@@ -9,6 +9,7 @@ namespace TimeTracker.App;
 /// </summary>
 public partial class NewTaskWindow : Window
 {
+    /// <summary>Opens the dialog for the next task, pre-filled from the running one.</summary>
     /// <param name="currentCustomer">Pre-filled, so an unchanged customer costs nothing.</param>
     /// <param name="knownCustomers">Customers used before, offered as suggestions (issue #7).</param>
     public NewTaskWindow(string? currentCustomer, IEnumerable<string>? knownCustomers = null)

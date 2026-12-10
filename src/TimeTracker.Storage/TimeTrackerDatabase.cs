@@ -34,14 +34,14 @@ public sealed class TimeTrackerDatabase : IDisposable
     public string DatabasePath { get; }
 
     /// <summary>The default per-user location: %LOCALAPPDATA%\TimeTracker.</summary>
-    public static string DefaultDirectory => Path.Combine(
+    public static string DefaultDirectory => Path.Join(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TimeTracker");
 
     public static TimeTrackerDatabase OpenDefault()
     {
         var dir = DefaultDirectory;
-        var key = new DatabaseKey(Path.Combine(dir, "db.key")).GetOrCreate();
-        var db = new TimeTrackerDatabase(Path.Combine(dir, "timetracker.db"), key);
+        var key = new DatabaseKey(Path.Join(dir, "db.key")).GetOrCreate();
+        var db = new TimeTrackerDatabase(Path.Join(dir, "timetracker.db"), key);
         db.Migrate();
         return db;
     }
