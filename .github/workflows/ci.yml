@@ -16,7 +16,8 @@ concurrency:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    name: build-test
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       DOTNET_NOLOGO: "true"
