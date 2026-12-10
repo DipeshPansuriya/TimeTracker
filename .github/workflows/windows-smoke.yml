@@ -1,0 +1,92 @@
+name: Windows smoke
+
+# Real evidence that the Windows-only parts work: the installer end to end (issue #6) and
+# every window loading (issue #4). The Linux CI job cannot run any of this.
+#
+# This is a smoke test. It proves the installer does what it says on a clean runner profile
+# and that each window loads without an exception. It does not replace a person using the
+# app: layout, colours, focus, keyboard flow, the tray icon and the hotkey are not checked.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+# Least privilege: the jobs only read the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+
+jobs:
+  ui-smoke:
+    name: Build, tests, window smoke
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      # Actions are pinned to a commit SHA (tag in the comment), same pins as ci.yml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore TimeTracker.slnx
+
+      - name: Build
+        run: dotnet build TimeTracker.slnx --no-restore -c Release
+
+      - name: Test (Core)
+        run: dotnet test tests/TimeTracker.Core.Tests --no-build -c Release
+
+      # Storage tests need Windows DPAPI, so they only run here, not on Linux CI.
+      - name: Test (Storage, needs DPAPI)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/TimeTracker.Storage.Tests --no-build -c Release
+
+      # Builds and loads every window on an STA thread with seeded data (issue #4).
+      - name: Test (UI smoke, every window loads)
+        if: ${{ !cancelled() }}
+        run: dotnet test tests/TimeTracker.App.UiSmoke --no-build -c Release --logger "console;verbosity=normal"
+
+  installer:
+    name: Installer end to end
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # Restore and build happen inside publish: it publishes both self-contained exes into dist\.
+      - name: Publish (deploy/publish.ps1)
+        shell: pwsh
+        run: ./deploy/publish.ps1
+
+      # Windows PowerShell 5.1 is what a user gets by default. Installs to a temp folder with a
+      # temp Claude config, checks files, Startup shortcut, MCP entry and .bak, starts the
+      # installed exes, uninstalls, and checks clean removal. The database folder must be kept.
+      - name: Install, check, uninstall (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./.github/scripts/install-smoke.ps1
+
+      # Same again on PowerShell 7, this time uninstalling with -DeleteMyData.
+      - name: Install, check, uninstall with -DeleteMyData (PowerShell 7)
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: ./.github/scripts/install-smoke.ps1 -DeleteData
