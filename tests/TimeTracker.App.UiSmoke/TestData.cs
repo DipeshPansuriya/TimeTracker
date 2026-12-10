@@ -21,6 +21,12 @@ internal sealed class TestData : IDisposable
 
     public WidgetViewModel Model { get; }
 
+    /// <summary>The same store the view model reads, for tests that seed a different day.</summary>
+    public TimesheetRepository Repo { get; }
+
+    /// <summary>A second view model over the same database with its own clock (nudge tests).</summary>
+    public WidgetViewModel NewModel(Func<DateTime> clock) => new(Repo, clock);
+
     public TestData()
     {
         _dir = Path.Combine(Path.GetTempPath(), "tt-ui-smoke", Guid.NewGuid().ToString("N"));
@@ -29,7 +35,7 @@ internal sealed class TestData : IDisposable
         // 64 hex chars (32 bytes), a fixed key for a throw-away file. No DPAPI involved.
         _db = new TimeTrackerDatabase(Path.Combine(_dir, "smoke.db"), new string('a', 64));
         _db.Migrate();
-        var repo = new TimesheetRepository(_db);
+        var repo = Repo = new TimesheetRepository(_db);
 
         // Earlier weekdays this month: complete days with two tasks each.
         for (var d = new DateTime(2026, 8, 3); d.Date < Now.Date; d = d.AddDays(1))
