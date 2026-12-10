@@ -65,7 +65,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     public string BalanceValue { get; private set; } = "08:30";
 
     public double ProgressPercent { get; private set; }
-    public double HalfDayPercent => _policy.FullDay.TotalMinutes == 0
+    public double HalfDayPercent => _policy.FullDay == TimeSpan.Zero
         ? 0 : _policy.HalfDay.TotalMinutes / _policy.FullDay.TotalMinutes * 100;
 
     public string CurrentTaskTitle { get; private set; } = "No task started";
@@ -272,7 +272,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
             : DayComplete ? ("Balance", "00:00")
             : ("Expected end", ExpectedEnd);
 
-        ProgressPercent = _policy.FullDay.TotalMinutes == 0
+        ProgressPercent = _policy.FullDay == TimeSpan.Zero
             ? 0
             : Math.Min(100, status.Worked.TotalMinutes / _policy.FullDay.TotalMinutes * 100);
 
@@ -347,10 +347,13 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     private TimeSpan SumRange(DateOnly from, DateOnly today, TimeSpan todayWorked)
     {
         var total = todayWorked;
-        foreach (var date in _repo.DatesBetween(from, today).Where(d => d != today))
-            if (_repo.LoadDay(date) is { } d)
-                total += WorkDayCalculator
-                    .Calculate(d, d.CompletedAt ?? _clock(), _policy).Worked;
+        var earlierDays = _repo.DatesBetween(from, today)
+            .Where(date => date != today)
+            .Select(date => _repo.LoadDay(date))
+            .OfType<WorkDay>();
+        foreach (var d in earlierDays)
+            total += WorkDayCalculator
+                .Calculate(d, d.CompletedAt ?? _clock(), _policy).Worked;
         return total;
     }
 

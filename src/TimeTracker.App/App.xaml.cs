@@ -1,7 +1,10 @@
+using System.ComponentModel;
 using System.Drawing;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Data.Sqlite;
 using TimeTracker.Core;
 using TimeTracker.Storage;
 using Forms = System.Windows.Forms;
@@ -25,16 +28,16 @@ public partial class App : System.Windows.Application
         {
             _database = TimeTrackerDatabase.OpenDefault();
         }
-        catch (Exception ex)
-        {
-            // The database is the whole application. Failing loudly beats starting up in a
-            // state where the user believes hours are being recorded and they are not.
-            System.Windows.MessageBox.Show(
-                $"The local database could not be opened, so nothing can be recorded.\n\n{ex.Message}",
-                "Time tracker", MessageBoxButton.OK, MessageBoxImage.Error);
-            Shutdown(1);
-            return;
-        }
+        // The database is the whole application. Failing loudly beats starting up in a
+        // state where the user believes hours are being recorded and they are not. Every
+        // failure OpenDefault can produce (file access, DPAPI key unwrap, SQLite open or
+        // migrate) is named here; anything else is a bug and surfaces as a crash.
+        catch (IOException ex) { FailStartup(ex); return; }
+        catch (UnauthorizedAccessException ex) { FailStartup(ex); return; }
+        catch (CryptographicException ex) { FailStartup(ex); return; }
+        catch (SqliteException ex) { FailStartup(ex); return; }
+        catch (InvalidOperationException ex) { FailStartup(ex); return; }
+        catch (ArgumentException ex) { FailStartup(ex); return; }
 
         var repo = new TimesheetRepository(_database);
         _model = new WidgetViewModel(repo);
@@ -177,6 +180,14 @@ public partial class App : System.Windows.Application
                 dialog.SelectedLocation);
     }
 
+    private void FailStartup(Exception ex)
+    {
+        System.Windows.MessageBox.Show(
+            $"The local database could not be opened, so nothing can be recorded.\n\n{ex.Message}",
+            "Time tracker", MessageBoxButton.OK, MessageBoxImage.Error);
+        Shutdown(1);
+    }
+
     /// <summary>
     /// Appends a line to %LOCALAPPDATA%\TimeTracker\app.log.
     /// </summary>
@@ -189,13 +200,17 @@ public partial class App : System.Windows.Application
     {
         try
         {
-            var path = Path.Combine(TimeTrackerDatabase.DefaultDirectory, "app.log");
+            var path = Path.Join(TimeTrackerDatabase.DefaultDirectory, "app.log");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {message}{Environment.NewLine}");
         }
-        catch (Exception)
+        catch (IOException)
         {
             // Diagnostics are never worth crashing for.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Same: an unwritable log folder must not stop the widget.
         }
     }
 
@@ -295,9 +310,17 @@ public partial class App : System.Windows.Application
             if (stream is not null)
                 return new Icon(stream, Forms.SystemInformation.SmallIconSize);
         }
-        catch (Exception)
+        catch (IOException)
         {
             // Fall through to the system icon below.
+        }
+        catch (ArgumentException)
+        {
+            // Unreadable or malformed icon resource: same fall-through.
+        }
+        catch (Win32Exception)
+        {
+            // GDI could not create the icon: same fall-through.
         }
 
         return SystemIcons.Application;
