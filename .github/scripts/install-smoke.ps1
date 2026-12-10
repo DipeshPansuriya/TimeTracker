@@ -48,6 +48,44 @@ function Test-NoBom {
     return -not ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
 }
 
+function Write-Tail {
+    param([string] $Title, [string] $Path, [int] $Lines = 40)
+    if (-not (Test-Path -LiteralPath $Path)) { Write-Host "  ${Title}: (no file)"; return }
+    $text = @(Get-Content -LiteralPath $Path -Tail $Lines -ErrorAction SilentlyContinue)
+    if ($text.Count -eq 0) { Write-Host "  ${Title}: (empty)"; return }
+    Write-Host "  $Title (last $($text.Count) lines):"
+    $text | ForEach-Object { Write-Host "    $_" }
+}
+
+# Printed when the widget is not running after the wait. Answers: did it exit (and with what
+# code), what did it write, what did Windows log, did .NET leave a dump or a data folder.
+function Write-WidgetDiagnostics {
+    param($Process, [string] $OutFile, [string] $ErrFile, [datetime] $Since, [string] $DumpFile, [string] $DataDir)
+    Write-Host '::group::widget diagnostics'
+    $Process.Refresh()
+    Write-Host "  process id $($Process.Id); exited: $($Process.HasExited)"
+    if ($Process.HasExited) { Write-Host "  exit code: $($Process.ExitCode) (0x$('{0:X8}' -f $Process.ExitCode))" }
+    $still = @(Get-Process -Name TimeTracker -ErrorAction SilentlyContinue)
+    Write-Host "  TimeTracker processes now running: $($still.Count)"
+    Write-Tail 'stdout (with COREHOST_TRACE)' $OutFile
+    Write-Tail 'stderr' $ErrFile
+    Write-Host "  .NET crash dump: $(if (Test-Path -LiteralPath $DumpFile) { $DumpFile + ' (' + (Get-Item -LiteralPath $DumpFile).Length + ' bytes)' } else { 'none written' })"
+    Write-Host "  data folder $DataDir exists: $(Test-Path -LiteralPath $DataDir)"
+    Write-Tail 'app.log' (Join-Path $DataDir 'app.log') 20
+    Write-Host "  Application event log, errors and warnings since $($Since.ToString('HH:mm:ss')):"
+    try {
+        $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2, 3; StartTime = $Since } -ErrorAction Stop)
+        if ($events.Count -eq 0) { Write-Host '    (none)' }
+        $events | Select-Object -First 8 | ForEach-Object {
+            $msg = ($_.Message -replace '\s+', ' ')
+            if ($msg.Length -gt 1500) { $msg = $msg.Substring(0, 1500) + '...' }
+            Write-Host "    [$($_.TimeCreated.ToString('HH:mm:ss'))] $($_.ProviderName) id $($_.Id): $msg"
+        }
+    }
+    catch { Write-Host "    (no events found or log not readable: $($_.Exception.Message))" }
+    Write-Host '::endgroup::'
+}
+
 $appName   = 'Office Time Tracker'
 $tempRoot  = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 $work      = Join-Path $tempRoot ('tt-install-smoke-' + [guid]::NewGuid().ToString('N'))
@@ -74,6 +112,12 @@ New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
 Assert-That (-not (Test-Path -LiteralPath $startupLnk)) 'clean profile: no Startup shortcut before install'
 Assert-That (Test-Path -LiteralPath (Join-Path $dist 'app\TimeTracker.exe')) 'publish.ps1 produced dist\app\TimeTracker.exe'
 Assert-That (Test-Path -LiteralPath (Join-Path $dist 'mcp\TimeTracker.Mcp.exe')) 'publish.ps1 produced dist\mcp\TimeTracker.Mcp.exe'
+# install.ps1 copies only the exe, so the publish must be one file: native libraries (WPF's
+# *_cor3.dll, SQLCipher's e_sqlcipher.dll) have to be folded in, not left loose beside it.
+foreach ($d in 'app', 'mcp') {
+    $loose = @(Get-ChildItem -LiteralPath (Join-Path $dist $d) -Filter '*.dll' -ErrorAction SilentlyContinue)
+    Assert-That ($loose.Count -eq 0) "publish.ps1: dist\$d is a single exe, no loose DLLs ($(($loose | ForEach-Object Name) -join ', '))"
+}
 
 $mcpProcess = $null
 try {
@@ -114,9 +158,26 @@ try {
     Assert-That (-not $mcpProcess.HasExited) 'run: the installed MCP server starts and stays up for 4 s'
 
     # The widget is left running on purpose: uninstall must stop it before removing the folder.
-    $widget = Start-Process -FilePath $installedApp -PassThru
+    # Output goes to files and COREHOST_TRACE / a mini dump are on, so a failed start explains itself.
+    $outFile  = Join-Path $work 'widget.out.txt'
+    $errFile  = Join-Path $work 'widget.err.txt'
+    $dumpFile = Join-Path $work 'widget.dmp'
+    $since    = (Get-Date).AddSeconds(-5)
+    $env:COREHOST_TRACE = '1'
+    $env:DOTNET_DbgEnableMiniDump = '1'
+    $env:DOTNET_DbgMiniDumpType = '1'
+    $env:DOTNET_DbgMiniDumpName = $dumpFile
+    try {
+        $widget = Start-Process -FilePath $installedApp -PassThru -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+    }
+    finally {
+        Remove-Item Env:\COREHOST_TRACE, Env:\DOTNET_DbgEnableMiniDump, Env:\DOTNET_DbgMiniDumpType, Env:\DOTNET_DbgMiniDumpName -ErrorAction SilentlyContinue
+    }
     Start-Sleep -Seconds 6
-    Assert-That (-not $widget.HasExited) 'run: the installed widget starts and stays up for 6 s'
+    $widget.Refresh()
+    $widgetUp = -not $widget.HasExited
+    Assert-That $widgetUp 'run: the installed widget starts and stays up for 6 s'
+    if (-not $widgetUp) { Write-WidgetDiagnostics $widget $outFile $errFile $since $dumpFile $dataDir }
 
     if ($mcpProcess -and -not $mcpProcess.HasExited) { $mcpProcess.Kill() }
 
