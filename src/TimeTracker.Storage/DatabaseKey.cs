@@ -45,13 +45,33 @@ public sealed class DatabaseKey
 
         Directory.CreateDirectory(Path.GetDirectoryName(_keyPath)!);
 
-        // Written to a temp file then moved, so an interrupted first run cannot leave a
-        // truncated key file behind — which would lock the user out of their own database.
-        var temp = _keyPath + ".tmp";
-        File.WriteAllBytes(temp, Wrap(key));
-        File.Move(temp, _keyPath, overwrite: true);
+        // The widget and the MCP server are separate processes and both call this on first
+        // run. The key is written to a temp file and then published with File.Move WITHOUT
+        // overwrite: the first process to move wins, the other gets an IOException and reads
+        // the winner's key. Overwriting would let a second key replace the first and make a
+        // database already created with it unreadable. The temp file is unique per process,
+        // so two writers never touch the same temp file, and it also means an interrupted
+        // first run cannot leave a truncated key file behind.
+        var temp = $"{_keyPath}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temp, Wrap(key));
 
-        return Convert.ToHexString(key);
+            try
+            {
+                File.Move(temp, _keyPath, overwrite: false);
+                return Convert.ToHexString(key);
+            }
+            catch (IOException) when (File.Exists(_keyPath))
+            {
+                // Lost the race: another process published its key first. Use that one.
+                return Convert.ToHexString(Unwrap(File.ReadAllBytes(_keyPath)));
+            }
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
     }
 
     private static byte[] Wrap(byte[] key)

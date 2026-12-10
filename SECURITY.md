@@ -1,283 +1,77 @@
 # Security Policy
 
-## Reporting a Vulnerability
+TimeTracker is a Windows desktop time-tracking widget (WPF, .NET 10) with a local MCP server
+for AI assistants. It has no web server, no accounts and no network client. This page describes
+what is actually in the repository today.
 
-If you discover a security vulnerability in TimeTracker, please report it responsibly to protect our users and community.
+## Reporting a vulnerability
 
-### How to Report
+Please do not open a public issue for a security problem.
 
-**DO NOT** open a public GitHub issue for security vulnerabilities.
+1. Preferred: use GitHub's **Report a vulnerability** button on the repository's Security tab
+   (private vulnerability reporting), if it is enabled for the repository.
+2. Otherwise email `dipeshpansuriya@ymail.com` with the subject `[SECURITY] TimeTracker`.
 
-Instead:
+Include what you found, steps to reproduce, the impact you see and, if you have one, a fix.
+This is a small personal project: reports are handled on a best-effort basis, with no fixed
+response time promised.
 
-1. **Email Security Report**: Send details to `dipeshpansuriya@ymail.com` with subject line `[SECURITY] TimeTracker Vulnerability Report`
-2. **Include in your report**:
-   - Description of the vulnerability
-   - Steps to reproduce
-   - Potential impact
-   - Suggested fix (if you have one)
-   - Your contact information
+## Supported versions
 
-### Response Timeline
+Only the latest commit on `master` is supported. There are no tagged releases yet.
 
-- **Acknowledgment**: Within 24 hours
-- **Initial Assessment**: Within 48 hours
-- **Fix/Update**: Within 7 days (depending on severity)
-- **Public Disclosure**: 30-90 days after patch release
+## How the app protects data
 
-### Severity Levels
+- **Local only.** Timesheet data lives in `%LOCALAPPDATA%\TimeTracker\timetracker.db`. Nothing is
+  sent anywhere. There is no HRMS or cloud sync.
+- **Encrypted at rest.** The database is SQLCipher (`SQLitePCLRaw.bundle_e_sqlcipher`). Its
+  256-bit random key is generated on first run and stored in `db.key`, wrapped with Windows
+  DPAPI at `CurrentUser` scope (`src/TimeTracker.Storage/DatabaseKey.cs`). If the key cannot be
+  unwrapped the app fails loudly rather than creating a second key.
+- **SQL.** All queries are parameterized.
+- **MCP server.** `TimeTracker.Mcp.exe` speaks MCP over stdio only: no listener, no HTTP, no
+  stored credentials. It has no tool that submits anything outward. Tool inputs are validated
+  (dates, times, ids, status values) and free text is length-limited
+  (title 200, customer 100, description 2000 characters; no control characters in title or
+  customer).
+- **CSV export.** Free-text cells that start with `=`, `+`, `-`, `@`, tab or CR are prefixed
+  with a single quote so spreadsheets do not run them as formulas.
 
-#### 🔴 Critical (Score 9.0-10.0)
-- Allows remote code execution
-- Database compromise
-- Complete authentication bypass
-- Immediate patch required
+## Trust model and limits (read this)
 
-#### 🟠 High (Score 7.0-8.9)
-- Unauthorized data access
-- Privilege escalation
-- Denial of service
-- Patch within 7 days
+- **Same Windows user = full access.** DPAPI ties the key to your Windows account. Any program
+  running as you can read the database, start the MCP server, or replace the installed exes.
+  A user passphrase would resist that but would lose all history if forgotten; this tool
+  chooses convenience for a trust-based internal pilot. Do not use it on a shared or
+  unlocked account.
+- **MCP has no authentication.** Any process of the same Windows user can spawn it. Treat text
+  an AI assistant writes through it as untrusted (it is length-limited and CSV-escaped, but it
+  is still model-generated text).
+- **Installed files are unsigned.** `deploy/install.ps1` copies the exes to
+  `%LOCALAPPDATA%\Programs\TimeTracker` and sets an owner-only ACL on that folder, but the exes
+  are not Authenticode-signed and there is no integrity manifest.
+- **Known limitation: two processes, one database.** The widget and the MCP server are separate
+  processes. Their in-process locks do not cover each other, so two writes at the same instant
+  can allocate the same activity id and one can overwrite the other. First-run key creation is
+  atomic, but activity writes are not yet transactional across processes. Fix tracked, not done.
+- **Windows-only parts are untested in CI.** DPAPI, the installer and the widget need Windows;
+  CI builds the code on Linux and runs the Core tests only.
 
-#### 🟡 Medium (Score 4.0-6.9)
-- Partial data exposure
-- Limited privilege escalation
-- Patch within 30 days
+## Repository security controls
 
-#### 🟢 Low (Score 0.1-3.9)
-- Minimal impact
-- Requires specific conditions
-- Patch within 90 days
+| Control | Status |
+|---|---|
+| CodeQL (C#) | `.github/workflows/codeql.yml`: on push and PR to `master`, plus weekly |
+| Build and tests | `.github/workflows/ci.yml`: restore, build, Core tests; `contents: read` only, actions pinned by SHA |
+| Dependabot | `.github/dependabot.yml`: NuGet and GitHub Actions, weekly |
+| Secrets in git | `.gitignore` excludes `.env`, `*.db`, `db.key`, `*.log`; `.env.example` has no values |
 
-## Security Best Practices
+Not in place: SonarCloud or SonarQube, required PR approvals, penetration tests, signed
+releases. GitHub-side settings (branch protection, secret scanning, push protection, Dependabot
+alerts) are configured in the repository settings, not in this repo, and are not asserted here.
 
-### For Users
+## Out of scope
 
-1. **Keep Updated**
-   - Always use the latest version
-   - Subscribe to release notifications
-   - Review security advisories
-
-2. **Secure Configuration**
-   ```csharp
-   // ✅ DO: Use environment variables for secrets
-   var apiKey = Environment.GetEnvironmentVariable("API_KEY");
-   
-   // ❌ DON'T: Hardcode secrets
-   var apiKey = "secret-key-12345";
-   ```
-
-3. **Database Security**
-   - Use strong, unique passwords
-   - Enable encryption at rest
-   - Regular backups
-   - Principle of least privilege
-
-4. **Network Security**
-   - Use HTTPS only
-   - Enable firewall rules
-   - Use VPN for remote access
-   - Disable unnecessary ports
-
-### For Contributors
-
-1. **Code Security**
-   ```csharp
-   // ❌ SQL Injection Risk
-   string query = $"SELECT * FROM Users WHERE Email = '{email}'";
-   
-   // ✅ Parameterized Query
-   string query = "SELECT * FROM Users WHERE Email = @Email";
-   using (SqlCommand cmd = new SqlCommand(query, connection))
-   {
-       cmd.Parameters.AddWithValue("@Email", email);
-       // ...
-   }
-   ```
-
-2. **Input Validation**
-   ```csharp
-   // ✅ Validate and sanitize all inputs
-   public class UserController : ControllerBase
-   {
-       [HttpPost]
-       public ActionResult Create([FromBody] CreateUserRequest request)
-       {
-           if (!ModelState.IsValid) return BadRequest(ModelState);
-           if (string.IsNullOrWhiteSpace(request.Email)) return BadRequest();
-           if (!IsValidEmail(request.Email)) return BadRequest();
-           // Process request...
-       }
-   }
-   ```
-
-3. **Avoid Common Vulnerabilities**
-   - SQL Injection
-   - Cross-Site Scripting (XSS)
-   - Cross-Site Request Forgery (CSRF)
-   - Broken Authentication
-   - Sensitive Data Exposure
-   - XML External Entities (XXE)
-   - Path Traversal
-   - Insecure Deserialization
-
-4. **Secure Dependencies**
-   ```bash
-   # Check for vulnerable packages
-   dotnet list package --vulnerable
-   
-   # Update packages
-   dotnet package update
-   ```
-
-## Security Tools & Monitoring
-
-### Automated Checks
-
-1. **GitHub Secret Scanning**
-   - Detects exposed credentials
-   - Real-time alerts
-   - Automatic remediation suggestions
-
-2. **Dependabot**
-   - Automatic vulnerability scans
-   - Dependency update PRs
-   - Security advisories
-
-3. **SonarCloud**
-   - Code quality analysis
-   - Security hotspots
-   - Coverage reports
-
-4. **CodeQL**
-   - Advanced vulnerability detection
-   - Custom security rules
-   - Semantic code analysis
-
-### Manual Security Review
-
-- All PRs require at least 1 approval
-- Security-focused reviews for sensitive changes
-- Regular penetration testing
-- Quarterly security audits
-
-## Security Headers & Configuration
-
-### Recommended ASP.NET Core Configuration
-
-```csharp
-public void Configure(IApplicationBuilder app)
-{
-    // Security Headers
-    app.Use(async (context, next) => {
-        context.Response.Headers.Add("X-Content-Type-Options", "nosniff");
-        context.Response.Headers.Add("X-Frame-Options", "DENY");
-        context.Response.Headers.Add("X-XSS-Protection", "1; mode=block");
-        context.Response.Headers.Add("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-        context.Response.Headers.Add("Content-Security-Policy", "default-src 'self'");
-        await next();
-    });
-    
-    // Use HTTPS
-    app.UseHttpsRedirection();
-    
-    // Authentication & Authorization
-    app.UseAuthentication();
-    app.UseAuthorization();
-}
-```
-
-## Data Protection
-
-### Encryption
-
-```csharp
-// Encrypt sensitive data at rest
-var encryptionProvider = new DataProtectionProvider();
-var protector = encryptionProvider.CreateProtector("MyApp.Security");
-
-// Encrypt
-string encryptedData = protector.Protect(sensitiveData);
-
-// Decrypt
-string decryptedData = protector.Unprotect(encryptedData);
-```
-
-### GDPR Compliance
-
-- Right to access
-- Right to be forgotten
-- Data portability
-- Consent management
-- Privacy by design
-
-## Incident Response
-
-### If a vulnerability is discovered:
-
-1. **Immediate Actions** (< 1 hour)
-   - Stop further exposure
-   - Notify affected users
-   - Gather evidence
-   - Create incident ticket
-
-2. **Short-term** (1-24 hours)
-   - Develop fix
-   - Test thoroughly
-   - Deploy patch
-   - Monitor for exploitation
-
-3. **Follow-up** (1-7 days)
-   - Post-incident review
-   - Improve processes
-   - Update documentation
-   - Public disclosure (if applicable)
-
-## Security Changelog
-
-### Version 1.0.0
-- Initial release
-- Basic authentication
-- API key validation
-- Database encryption
-
-## Dependencies & Third-Party Security
-
-We regularly audit:
-- NuGet packages
-- Third-party APIs
-- External services
-- Database drivers
-
-Check `DEPENDENCIES.md` for detailed information.
-
-## Compliance
-
-TimeTracker complies with:
-- OWASP Top 10
-- CWE/SANS Top 25
-- GDPR requirements
-- PCI DSS (if handling payments)
-
-## Contact & Attribution
-
-- **Security Lead**: Dipesh Pansuriya
-- **Email**: dipeshpansuriya@ymail.com
-- **Response Time**: Best effort basis
-- **Disclosure Timeline**: 90-day standard + extension if needed
-
-### Security Researchers
-
-Thank you to all security researchers who responsibly disclose vulnerabilities to help keep TimeTracker secure.
-
-## Additional Resources
-
-- [OWASP Top 10](https://owasp.org/www-project-top-ten/)
-- [CWE/SANS Top 25](https://cwe.mitre.org/top25/)
-- [Microsoft Security Best Practices](https://docs.microsoft.com/en-us/dotnet/fundamentals/code-analysis/security)
-- [NIST Cybersecurity Framework](https://www.nist.gov/cyberframework)
-
----
-
-**Last Updated**: 2026-09-06
-**Next Review**: 2026-12-06
+Attacks that need code execution as the same Windows user (see the trust model), physical
+access to an unlocked machine, and issues in third-party dependencies with no fix available
+(report those upstream).

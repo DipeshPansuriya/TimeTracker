@@ -15,6 +15,7 @@ public partial class App : System.Windows.Application
     private MainWindow? _widget;
     private WidgetViewModel? _model;
     private DispatcherTimer? _tick;
+    private HotkeyHost? _hotkey;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -41,6 +42,11 @@ public partial class App : System.Windows.Application
 
         BuildTray();
 
+        _hotkey = new HotkeyHost();
+        _hotkey.Pressed += StartTaskFromHotkey;
+        _model.SettingsSaved += ApplyHotkey;
+        ApplyHotkey();
+
         _widget = new MainWindow { DataContext = _model };
         _widget.Bind(_model);
         PositionBottomRight(_widget);
@@ -57,8 +63,70 @@ public partial class App : System.Windows.Application
         };
         _tick.Start();
 
+        // Before the morning prompt, so its default start time is the one the user just gave.
+        RunFirstRunWizard();
+
         AskAboutUnclosedDay();
         AskToStartTheDay();
+    }
+
+    /// <summary>(Re)registers the global new-task shortcut from the saved settings (issue #8).</summary>
+    private void ApplyHotkey()
+    {
+        if (_model is null || _hotkey is null) return;
+
+        var gesture = _model.Preferences.NewTaskHotkey;
+        if (!_hotkey.Register(gesture))
+            ShowBalloon("Shortcut not available",
+                $"{gesture} is already used by another program. Pick a different one in Settings.");
+    }
+
+    /// <summary>
+    /// The global shortcut: opens the new-task dialog without the widget. Only one such
+    /// dialog is ever open; a second press just brings it forward.
+    /// </summary>
+    private void StartTaskFromHotkey()
+    {
+        if (_model is null) return;
+
+        if (Windows.OfType<NewTaskWindow>().FirstOrDefault() is { } open)
+        {
+            open.Activate();
+            return;
+        }
+
+        _model.Refresh();
+        if (!_model.DayStarted && !_model.DayComplete) AskToStartTheDay();
+
+        if (!_model.CanTrack)
+        {
+            ShowBalloon("Time tracker",
+                _model.DayComplete ? "Today is already complete." : "Start your day first.");
+            return;
+        }
+
+        var dialog = new NewTaskWindow(_model.Log.CurrentCustomer, _model.RecentCustomers())
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterScreen,
+            Topmost = true          // it is opened from another app, so it must appear on top
+        };
+
+        if (dialog.ShowDialog() == true)
+            _model.StartTask(dialog.TaskTitle, dialog.Customer, dialog.Description);
+    }
+
+    /// <summary>
+    /// Issue #9: a brand-new install asks three questions once, rather than starting the
+    /// morning prompt on defaults. Closing the window counts as keeping the defaults.
+    /// </summary>
+    private void RunFirstRunWizard()
+    {
+        if (_model is null || !_model.IsFirstRun()) return;
+
+        var wizard = new SetupWizardWindow();
+        wizard.ShowDialog();
+        _model.CompleteFirstRun(wizard.Policy);
+        Log($"firstRun wizard answered={wizard.Policy is not null}");
     }
 
     /// <summary>
@@ -110,7 +178,7 @@ public partial class App : System.Windows.Application
     }
 
     /// <summary>
-    /// Appends a line to %LOCALAPPDATA%\TimeTrackerpp.log.
+    /// Appends a line to %LOCALAPPDATA%\TimeTracker\app.log.
     /// </summary>
     /// <remarks>
     /// A desktop application that misbehaves on someone else's machine is undiagnosable
@@ -269,34 +337,24 @@ public partial class App : System.Windows.Application
         => _tray?.ShowBalloonTip(5000, title, message, Forms.ToolTipIcon.Info);
 
     /// <summary>
-    /// Parks the widget above the tray, using its measured height rather than a guess.
+    /// First placement: bottom right of the primary display, using the widget's measured
+    /// height rather than a guess. From then on <see cref="WidgetPlacer"/> owns position, so
+    /// the widget stays on whichever monitor it is dragged to (issue #1).
     /// </summary>
-    /// <remarks>
-    /// This used to subtract a hard-coded 420px. Adding a row of buttons made the widget
-    /// taller and it started hanging off the bottom of the screen — the classic cost of a
-    /// magic number standing in for a measurement.
-    /// </remarks>
     private static void PositionBottomRight(Window window)
     {
         var area = SystemParameters.WorkArea;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+        window.Left = area.Right - window.Width - 16;
+        window.Top = Math.Max(area.Top + 8, area.Bottom - height - 12);
 
-        void Park()
-        {
-            var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
-            window.Left = area.Right - window.Width - 16;
-            window.Top = Math.Max(area.Top + 8, area.Bottom - height - 12);
-        }
-
-        Park();
-
-        // SizeToContent means the final height is not known until it has been laid out,
-        // so park again once it is.
-        window.SizeChanged += (_, _) => Park();
+        WidgetPlacer.Attach(window);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         _tick?.Stop();
+        _hotkey?.Dispose();
         if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); }
         _database?.Dispose();
         base.OnExit(e);

@@ -46,7 +46,7 @@ public static class TimesheetExport
                 Csv(d.ClientVisit ? "Yes" : "No"),
                 Csv(d.TotalTasks.ToString(CultureInfo.InvariantCulture)),
                 Csv(d.CompletedTasks.ToString(CultureInfo.InvariantCulture)),
-                Csv(d.Note ?? "")));
+                Text(d.Note)));
         }
 
         // A totals row, because the first thing anyone does with an exported timesheet is
@@ -82,17 +82,33 @@ public static class TimesheetExport
             sb.AppendLine(string.Join(',',
                 Csv(a.Id.Value),
                 Csv(log.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-                Csv(a.Title),
-                Csv(a.Customer ?? ""),
-                Csv(a.Description ?? ""),
+                Text(a.Title),
+                Text(a.Customer),
+                Text(a.Description),
                 Csv(a.Start.ToString("HH:mm", CultureInfo.InvariantCulture)),
                 Csv(a.End?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "running"),
                 Csv(Hhmm(a.DurationAt(asOf))),
                 Csv(a.Status.ToString()),
-                Csv(a.Notes ?? "")));
+                Text(a.Notes)));
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>Characters that make a spreadsheet treat a cell as a formula.</summary>
+    private static readonly char[] FormulaTriggers = ['=', '+', '-', '@', '\t', '\r'];
+
+    /// <summary>
+    /// Free text (titles, customers, notes). Text from the UI or from an AI agent over MCP is
+    /// untrusted, and a cell starting with = + - @ tab or CR runs as a formula when the CSV is
+    /// opened in Excel. A leading single quote makes the spreadsheet show it as plain text.
+    /// Numeric, date and time cells use <see cref="Csv"/> directly and stay untouched.
+    /// </summary>
+    private static string Text(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+
+        return Csv(Array.IndexOf(FormulaTriggers, value[0]) >= 0 ? "'" + value : value);
     }
 
     /// <summary>

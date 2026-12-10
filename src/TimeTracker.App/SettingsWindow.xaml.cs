@@ -93,6 +93,8 @@ public partial class SettingsWindow : Window
         Nudge120.IsChecked = minutes == 120;
         if (minutes is not (0 or 30 or 60 or 120)) Nudge60.IsChecked = true;
 
+        HotkeyBox.Text = prefs.NewTaskHotkey?.ToString() ?? "off";
+
         NotifyThresholds.IsChecked = prefs.NotifyThresholds;
         NotifyReview.IsChecked = prefs.NotifyReviewAtEnd;
     }
@@ -134,6 +136,20 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // "off" (or empty) switches the shortcut off; anything else must be a real gesture.
+        HotkeyGesture? hotkey = null;
+        var hotkeyText = HotkeyBox.Text.Trim();
+        if (hotkeyText.Length > 0 && !hotkeyText.Equals("off", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!HotkeyGesture.TryParse(hotkeyText, out var parsed))
+            {
+                Fail($"'{hotkeyText}' is not a shortcut. Use at least Ctrl, Alt or Win plus a letter, digit or F1-F12, e.g. Ctrl+Alt+T.",
+                     HotkeyBox);
+                return;
+            }
+            hotkey = parsed;
+        }
+
         var statuses = _statuses
             .Where(s => s.Value.IsChecked == true)
             .Select(s => s.Key)
@@ -145,7 +161,8 @@ public partial class SettingsWindow : Window
                 Statuses: statuses,
                 NudgeInterval: SelectedNudge(),
                 NotifyThresholds: NotifyThresholds.IsChecked == true,
-                NotifyReviewAtEnd: NotifyReview.IsChecked == true));
+                NotifyReviewAtEnd: NotifyReview.IsChecked == true,
+                NewTaskHotkey: hotkey));
 
         DialogResult = true;
     }
