@@ -16,11 +16,11 @@ public sealed class TimesheetRepositoryTests : IDisposable
 
     public TimesheetRepositoryTests()
     {
-        _dir = Path.Combine(Path.GetTempPath(), "tt-tests", Guid.NewGuid().ToString("N"));
+        _dir = Path.Join(Path.GetTempPath(), "tt-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
 
-        var key = new DatabaseKey(Path.Combine(_dir, "db.key")).GetOrCreate();
-        _db = new TimeTrackerDatabase(Path.Combine(_dir, "test.db"), key);
+        var key = new DatabaseKey(Path.Join(_dir, "db.key")).GetOrCreate();
+        _db = new TimeTrackerDatabase(Path.Join(_dir, "test.db"), key);
         _db.Migrate();
         _repo = new TimesheetRepository(_db);
     }
@@ -222,7 +222,7 @@ public sealed class TimesheetRepositoryTests : IDisposable
         // Opened with FileShare.ReadWrite: the application holds the database open for its
         // whole life by design, so an exclusive read would fail for reasons unrelated to
         // what this test is actually asserting.
-        using var stream = new FileStream(Path.Combine(_dir, "test.db"), FileMode.Open,
+        using var stream = new FileStream(Path.Join(_dir, "test.db"), FileMode.Open,
                                           FileAccess.Read, FileShare.ReadWrite);
         var raw = new byte[stream.Length];
         stream.ReadExactly(raw);
@@ -236,7 +236,7 @@ public sealed class TimesheetRepositoryTests : IDisposable
     [Fact]
     public void TheSameKeyIsReusedAcrossRuns_SoDataSurvivesARestart()
     {
-        var keyStore = new DatabaseKey(Path.Combine(_dir, "db.key"));
+        var keyStore = new DatabaseKey(Path.Join(_dir, "db.key"));
 
         Assert.Equal(keyStore.GetOrCreate(), keyStore.GetOrCreate());
     }

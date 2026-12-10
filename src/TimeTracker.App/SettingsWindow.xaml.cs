@@ -33,9 +33,10 @@ public partial class SettingsWindow : Window
     private void BuildDayCheckboxes()
     {
         // Monday first: a working week, not a calendar week.
-        foreach (var day in (DayOfWeek[])
-                 [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
-                  DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday])
+        DayOfWeek[] mondayFirst =
+            [DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday,
+             DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday];
+        foreach (var day in mondayFirst)
         {
             var box = new CheckBox
             {

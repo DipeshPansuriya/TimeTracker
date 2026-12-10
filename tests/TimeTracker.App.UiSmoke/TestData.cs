@@ -29,11 +29,11 @@ internal sealed class TestData : IDisposable
 
     public TestData()
     {
-        _dir = Path.Combine(Path.GetTempPath(), "tt-ui-smoke", Guid.NewGuid().ToString("N"));
+        _dir = Path.Join(Path.GetTempPath(), "tt-ui-smoke", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
 
         // 64 hex chars (32 bytes), a fixed key for a throw-away file. No DPAPI involved.
-        _db = new TimeTrackerDatabase(Path.Combine(_dir, "smoke.db"), new string('a', 64));
+        _db = new TimeTrackerDatabase(Path.Join(_dir, "smoke.db"), new string('a', 64));
         _db.Migrate();
         var repo = Repo = new TimesheetRepository(_db);
 
