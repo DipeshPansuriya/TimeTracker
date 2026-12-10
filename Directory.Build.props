@@ -1,0 +1,13 @@
+<!-- Gates G10 and G11 (repo quality pack, ADR 0030), partial. Applied 2026-12-10.
+     Kept: NuGet audit on, vulnerable-package warnings (NU1901-NU1904) and EOL framework (NETSDK1138) are errors.
+     DATED EXCEPTION (2026-12-10, review by 2027-02-10): the pack also sets AnalysisLevel latest-recommended and
+     TreatWarningsAsErrors for Release. On this repo that gives ~320 warnings (CA1707 228 in test names, CA1305 66,
+     CA1861 12, CA1416 8, CA1826/CA1822 8, CA1859/CA1001 4), so they are not forced here. Cleanup row first, then add them. -->
+<Project>
+  <PropertyGroup>
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904;NETSDK1138</WarningsAsErrors>
+  </PropertyGroup>
+</Project>

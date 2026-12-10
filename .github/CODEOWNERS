@@ -1,0 +1,17 @@
+# Gate G7. A single maintainer cannot self-approve, so the ruleset asks for a PR
+# but zero approvals; ownership is still declared so code-owner review can be switched on later.
+*                         @DipeshPansuriya
+
+# Security-sensitive surfaces
+/.github/                 @DipeshPansuriya
+/deploy/                  @DipeshPansuriya
+/SECURITY.md              @DipeshPansuriya
+
+# Dependency manifests and locks
+/Directory.Build.props    @DipeshPansuriya
+*.csproj                  @DipeshPansuriya
+
+# Storage holds the DPAPI key and database encryption; Mcp is the tool surface exposed to AI clients
+/src/TimeTracker.Storage/  @DipeshPansuriya
+/src/TimeTracker.Mcp/      @DipeshPansuriya
+/setup-security.sh         @DipeshPansuriya
