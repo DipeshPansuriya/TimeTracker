@@ -56,7 +56,11 @@ dotnet test tests/TimeTracker.Core.Tests -p:EnableWindowsTargeting=true
 ```
 
 The Storage tests rely on Windows DPAPI and fail on non-Windows machines. CI
-(`.github/workflows/ci.yml`) builds everything and runs the Core tests.
+(`.github/workflows/ci.yml`) builds everything and runs the Core tests. A second workflow,
+`.github/workflows/windows-smoke.yml`, runs on a Windows runner: Storage tests, a smoke test
+that loads every window (`tests/TimeTracker.App.UiSmoke`), and the installer and uninstaller end
+to end on a clean profile. It shows the windows load and the installer works; it does not replace
+a person trying the app.
 
 ## Install (Windows)
 

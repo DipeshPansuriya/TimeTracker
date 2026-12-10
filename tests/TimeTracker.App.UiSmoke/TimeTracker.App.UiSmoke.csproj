@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Windows-only: WPF windows can only be constructed on Windows, so this project is run by
+       .github/workflows/windows-smoke.yml and not by the Linux CI job. It builds anywhere with
+       EnableWindowsTargeting. See README.md in this folder for what it does and does not prove. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TimeTracker.App\TimeTracker.App.csproj" />
+    <ProjectReference Include="..\..\src\TimeTracker.Core\TimeTracker.Core.csproj" />
+    <ProjectReference Include="..\..\src\TimeTracker.Storage\TimeTracker.Storage.csproj" />
+  </ItemGroup>
+
+</Project>
