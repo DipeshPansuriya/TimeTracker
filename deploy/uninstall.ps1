@@ -12,17 +12,28 @@
 .PARAMETER DeleteMyData
     Also delete the encrypted database and its key. Irreversible.
 
+.PARAMETER InstallDir
+    The folder the app was installed to. Defaults to %LOCALAPPDATA%\Programs\TimeTracker.
+    Only for testing the installer (CI uses a temp folder).
+
+.PARAMETER ConfigPath
+    The Claude Desktop config file to unregister from. Defaults to
+    %APPDATA%\Claude\claude_desktop_config.json. Only for testing the installer.
+
 .EXAMPLE
     .\uninstall.ps1
     .\uninstall.ps1 -DeleteMyData
 #>
 [CmdletBinding()]
-param([switch] $DeleteMyData)
+param(
+    [switch] $DeleteMyData,
+    [string] $InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\TimeTracker'),
+    [string] $ConfigPath = (Join-Path $env:APPDATA 'Claude\claude_desktop_config.json')
+)
 
 $ErrorActionPreference = 'Stop'
 
 $appName    = 'Office Time Tracker'
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\TimeTracker'
 $dataDir    = Join-Path $env:LOCALAPPDATA 'TimeTracker'
 $startMenu  = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\$appName.lnk"
 $startup    = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\$appName.lnk"
@@ -44,7 +55,7 @@ if (Test-Path $installDir) {
     Write-Host '  removed the application'
 }
 
-$claudeConfig = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+$claudeConfig = $ConfigPath
 if (Test-Path $claudeConfig) {
     $config = Get-Content $claudeConfig -Raw | ConvertFrom-Json
     if ($config.PSObject.Properties['mcpServers'] -and
