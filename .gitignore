@@ -24,3 +24,10 @@ db.key
 *.key
 *.pfx
 *.log
+
+# Baseline from the repo quality pack (ADR 0030, G3)
+*.pem
+*.p12
+*.pyc
+__pycache__/
+**/Logs/
