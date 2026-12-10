@@ -206,6 +206,34 @@ public sealed class TimesheetRepository(TimeTrackerDatabase database)
         });
     }
 
+    /// <summary>
+    /// Customers used on earlier tasks, most recently used first, one per name ignoring case.
+    /// Feeds the new-task dialog's suggestions.
+    /// </summary>
+    /// <remarks>
+    /// The bare <c>customer</c> column alongside <c>MAX(start_at)</c> takes its value from
+    /// the newest row of each group (SQLite's documented min/max behaviour), so the spelling
+    /// offered is the one last typed.
+    /// </remarks>
+    public IReadOnlyList<string> RecentCustomers(int limit) => Query(connection =>
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT customer, MAX(start_at) AS last_used
+            FROM activities
+            WHERE customer IS NOT NULL AND TRIM(customer) <> ''
+            GROUP BY customer COLLATE NOCASE
+            ORDER BY last_used DESC
+            LIMIT $n
+            """;
+        command.Parameters.AddWithValue("$n", Math.Max(0, limit));
+
+        using var reader = command.ExecuteReader();
+        var names = new List<string>();
+        while (reader.Read()) names.Add(reader.GetString(0));
+        return (IReadOnlyList<string>)names;
+    });
+
     // ── configuration (§1) ────────────────────────────────────────────────────
 
     public string? GetConfig(string key) => Query(connection =>

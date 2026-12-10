@@ -145,3 +145,40 @@ public class TrackingPreferencesTests
         Assert.Equal(2, loaded.WorkingDays.Count);
     }
 }
+
+public sealed class HotkeyPreferenceTests
+{
+    private static TrackingPreferences From(Dictionary<string, string> stored)
+        => TrackingPreferences.FromConfig(k => stored.GetValueOrDefault(k));
+
+    [Fact]
+    public void Missing_UsesTheDefaultHotkey()
+        => Assert.Equal(HotkeyGesture.Default, From([]).NewTaskHotkey);
+
+    [Fact]
+    public void Off_MeansNoHotkey()
+        => Assert.Null(From(new() { ["hotkey_new_task"] = "off" }).NewTaskHotkey);
+
+    [Fact]
+    public void Garbage_FallsBackToTheDefault()
+        => Assert.Equal(HotkeyGesture.Default, From(new() { ["hotkey_new_task"] = "banana" }).NewTaskHotkey);
+
+    [Fact]
+    public void ACustomHotkey_RoundTripsThroughConfig()
+    {
+        Assert.True(HotkeyGesture.TryParse("Ctrl+Shift+N", out var g));
+        var original = TrackingPreferences.Default with { NewTaskHotkey = g };
+
+        var loaded = From(original.ToConfig().ToDictionary(x => x.Key, x => x.Value));
+
+        Assert.Equal(g, loaded.NewTaskHotkey);
+    }
+
+    [Fact]
+    public void ADisabledHotkey_RoundTripsAsOff()
+    {
+        var original = TrackingPreferences.Default with { NewTaskHotkey = null };
+        var loaded = From(original.ToConfig().ToDictionary(x => x.Key, x => x.Value));
+        Assert.Null(loaded.NewTaskHotkey);
+    }
+}

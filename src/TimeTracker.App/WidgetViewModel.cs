@@ -45,6 +45,9 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     /// <summary>Raised when a threshold is first crossed, so the shell can notify (§22).</summary>
     public event Action<string, string>? Notify;
 
+    /// <summary>Raised after Settings are saved, from any window, so the shell can re-apply them.</summary>
+    public event Action? SettingsSaved;
+
     public event PropertyChangedEventHandler? PropertyChanged;
 
     // ── state the view binds to ───────────────────────────────────────────────
@@ -168,6 +171,9 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         _repo.SaveDay(_day);
         Refresh();
     }
+
+    /// <summary>Customers from earlier tasks, newest first, for the new-task suggestions.</summary>
+    public IReadOnlyList<string> RecentCustomers(int limit = 50) => _repo.RecentCustomers(limit);
 
     /// <summary>The unclosed-day prompt: nothing is ever guessed, the user states the time.</summary>
     public DateOnly? UnclosedDay() => _repo.FindUnclosedDayBefore(DateOnly.FromDateTime(_clock()));
@@ -383,6 +389,20 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
         _policy = policy;
         _prefs = preferences;
         Refresh();
+        SettingsSaved?.Invoke();
+    }
+
+    /// <summary>True when nobody has ever configured this database (issue #9).</summary>
+    public bool IsFirstRun() => FirstRunSetup.IsFirstRun(_repo.GetConfig);
+
+    /// <summary>
+    /// Ends the first-run wizard. A null policy keeps the defaults, and either way the
+    /// marker is written so the wizard never appears again.
+    /// </summary>
+    public void CompleteFirstRun(WorkingHoursPolicy? policy)
+    {
+        SaveSettings(policy ?? _policy, _prefs);
+        _repo.SetConfig(FirstRunSetup.DoneKey, "1");
     }
 
     /// <summary>
