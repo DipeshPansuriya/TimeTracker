@@ -6,6 +6,7 @@
     <Project Path="src/TimeTracker.Storage/TimeTracker.Storage.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TimeTracker.App.UiSmoke/TimeTracker.App.UiSmoke.csproj" />
     <Project Path="tests/TimeTracker.Core.Tests/TimeTracker.Core.Tests.csproj" />
     <Project Path="tests/TimeTracker.Storage.Tests/TimeTracker.Storage.Tests.csproj" />
   </Folder>

@@ -54,8 +54,11 @@ Only the latest commit on `master` is supported. There are no tagged releases ye
   processes. Their in-process locks do not cover each other, so two writes at the same instant
   can allocate the same activity id and one can overwrite the other. First-run key creation is
   atomic, but activity writes are not yet transactional across processes. Fix tracked, not done.
-- **Windows-only parts are untested in CI.** DPAPI, the installer and the widget need Windows;
-  CI builds the code on Linux and runs the Core tests only.
+- **Windows-only parts have smoke coverage only.** The Linux CI job builds the code and runs the
+  Core tests. `.github/workflows/windows-smoke.yml` also runs on a clean Windows runner: the
+  Storage (DPAPI) tests, the installer and uninstaller end to end, and a test that loads every
+  window. That is a smoke test, not a security review, and not a replacement for a person using
+  the app.
 
 ## Repository security controls
 

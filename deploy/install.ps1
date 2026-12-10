@@ -16,19 +16,28 @@
 .PARAMETER Source
     Folder holding the published exes. Defaults to the dist folder beside this script.
 
+.PARAMETER InstallDir
+    Where the exes are copied. Defaults to %LOCALAPPDATA%\Programs\TimeTracker. Only for
+    testing the installer (CI uses a temp folder); normal users never need it.
+
+.PARAMETER ConfigPath
+    The Claude Desktop config file to register the MCP server in. Defaults to
+    %APPDATA%\Claude\claude_desktop_config.json. Only for testing the installer.
+
 .EXAMPLE
     .\install.ps1 -RunAtStartup
 #>
 [CmdletBinding()]
 param(
     [switch] $RunAtStartup,
-    [string] $Source = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist')
+    [string] $Source = (Join-Path (Split-Path $PSScriptRoot -Parent) 'dist'),
+    [string] $InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\TimeTracker'),
+    [string] $ConfigPath = (Join-Path $env:APPDATA 'Claude\claude_desktop_config.json')
 )
 
 $ErrorActionPreference = 'Stop'
 
 $appName    = 'Office Time Tracker'
-$installDir = Join-Path $env:LOCALAPPDATA 'Programs\TimeTracker'
 $dataDir    = Join-Path $env:LOCALAPPDATA 'TimeTracker'
 $startMenu  = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $startup    = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
@@ -44,7 +53,7 @@ foreach ($f in @($appExe, $mcpExe)) {
 
 # Read the Claude Desktop config first. A malformed file then stops the install before any
 # exe is copied, instead of leaving a half-installed app behind.
-$claudeConfig = Join-Path $env:APPDATA 'Claude\claude_desktop_config.json'
+$claudeConfig = $ConfigPath
 $claudePresent = Test-Path -LiteralPath (Split-Path $claudeConfig -Parent)
 $config = $null
 if ($claudePresent) {

@@ -25,8 +25,12 @@ $targets = @(
 foreach ($t in $targets) {
     $out = Join-Path $Output $t.Dir
     Write-Host "Publishing $($t.Project) -> $out" -ForegroundColor Cyan
+    # IncludeNativeLibrariesForSelfExtract folds the native libraries (WPF's PresentationNative_cor3,
+    # wpfgfx_cor3, ..., and SQLCipher's e_sqlcipher.dll) into the exe. Without it a single-file
+    # publish leaves them loose in the output folder, install.ps1 copies only the exe, and the
+    # installed widget dies on start with a missing-DLL error.
     dotnet publish (Join-Path $root $t.Project) -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=true -o $out
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $out
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $($t.Project)" }
 }
 
