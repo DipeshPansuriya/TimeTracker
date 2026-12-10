@@ -9,6 +9,27 @@ SetupWizardWindow and NewTaskWindow.
 first render, each window reaches `Loaded` with a non-empty size, and no exception escapes an
 event handler.
 
+**Interaction checks (issue #4, automated part).** `WindowInteractionTests` also drive the windows
+through WPF UI Automation (find a control by name, invoke a button, select a radio button, set a
+text box value; no synthetic keystrokes or mouse input) and assert the result:
+
+- Settings: saved values shown, reminder option selected, Reset to defaults, Save stores a changed
+  reminder, an invalid half/full day shows the error and stays open.
+- Summary: Day, Week and Month each show a heading and headline figures (plus the task list on Day
+  and the day list on Week/Month); Previous, Today and Next move through time.
+- Edit activity: finished task, running task and the day (Time In/Out) mode show the right fields;
+  a bad time is rejected, a corrected one saves.
+- Start-of-day prompt: Office, Home and Client can be chosen.
+- `PromptLogicTests`: the hourly nudge is due once per interval, answering resets it, "Never"
+  silences it; the client-visit location note is asked only after a client morning followed by an
+  office arrival after 13:00, and only once.
+
+**Still manual (issue #4 stays open for these):** the pop-up itself for the hourly nudge and for
+the location-note question. Both are modal `MessageBox` calls from the private `App` timer, so
+they cannot be opened or answered without blocking the run; only the "is it due" decision is
+automated. Also manual: layout, colours, focus order, keyboard use, DPI, the tray icon, the global
+hotkey and a real working day.
+
 **What it does not prove:** layout, colours, focus order, keyboard use, DPI scaling, the tray
 icon, the global hotkey or any real workflow. It does not replace a human walkthrough
 (issue #4 stays open until a person has used the screens).

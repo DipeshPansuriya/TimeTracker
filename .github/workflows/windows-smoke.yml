@@ -55,8 +55,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: dotnet test tests/TimeTracker.Storage.Tests --no-build -c Release
 
-      # Builds and loads every window on an STA thread with seeded data (issue #4).
-      - name: Test (UI smoke, every window loads)
+      # Builds and loads every window on an STA thread with seeded data, then drives Settings,
+      # Summary (day/week/month), Edit activity and the start-of-day prompt through UI Automation
+      # and checks the nudge/location-note logic (issue #4). No synthetic keystrokes.
+      - name: Test (UI smoke, windows load and respond)
         if: ${{ !cancelled() }}
         run: dotnet test tests/TimeTracker.App.UiSmoke --no-build -c Release --logger "console;verbosity=normal"
 

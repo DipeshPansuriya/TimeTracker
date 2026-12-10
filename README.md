@@ -58,7 +58,8 @@ dotnet test tests/TimeTracker.Core.Tests -p:EnableWindowsTargeting=true
 The Storage tests rely on Windows DPAPI and fail on non-Windows machines. CI
 (`.github/workflows/ci.yml`) builds everything and runs the Core tests. A second workflow,
 `.github/workflows/windows-smoke.yml`, runs on a Windows runner: Storage tests, a smoke test
-that loads every window (`tests/TimeTracker.App.UiSmoke`), and the installer and uninstaller end
+that loads every window and drives Settings, Summary and Edit through UI Automation
+(`tests/TimeTracker.App.UiSmoke`), and the installer and uninstaller end
 to end on a clean profile. It shows the windows load and the installer works; it does not replace
 a person trying the app.
 
@@ -74,6 +75,35 @@ The installer also registers the MCP server in Claude Desktop's
 the original first); restart Claude afterwards. Any other MCP client can be pointed at
 `%LOCALAPPDATA%\Programs\TimeTracker\TimeTracker.Mcp.exe`. Remove everything with
 `.\deploy\uninstall.ps1` (add `-DeleteMyData` to delete the database too).
+
+## Code signing
+
+The exes are unsigned by default, so Windows SmartScreen warns on first run (issue #5).
+`deploy\publish.ps1` signs both exes only when you give it a certificate, and still succeeds
+with a clear "Unsigned build" note when you do not. It uses `signtool` (Windows SDK, found on
+PATH or under `Windows Kits`), SHA-256 with an RFC 3161 timestamp, then checks each result with
+`Get-AuthenticodeSignature`. `install.ps1` only copies the exes, so signing at publish covers it.
+
+Supply the certificate through environment variables (names only; values are never printed):
+
+| Variable | Meaning |
+| --- | --- |
+| `TT_SIGN_CERT_PFX_BASE64` | The `.pfx` file, base64 encoded. |
+| `TT_SIGN_CERT_PASSWORD` | The `.pfx` password (needed with the PFX variable). |
+| `TT_SIGN_CERT_THUMBPRINT` | Instead of the two above: thumbprint of a cert already in your Windows certificate store. |
+| `TT_SIGN_TIMESTAMP_URL` | Optional. Default `http://timestamp.digicert.com`. |
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes('code-signing.pfx')) | Set-Clipboard   # for the CI secret
+.\deploy\publish.ps1                    # signs if a certificate is supplied, else unsigned
+.\deploy\publish.ps1 -RequireSigning    # release builds: fail instead of shipping unsigned
+```
+
+The PFX is imported into the current user's store for the run (password passed as a
+SecureString, never on a command line) and removed afterwards. For CI, add the repository
+secrets `TT_SIGN_CERT_PFX_BASE64` and `TT_SIGN_CERT_PASSWORD`, and map them into the env of the
+step that runs `publish.ps1` in a release-only workflow. Do not map them into the pull request
+workflow: a PR could read them. The Windows smoke workflow stays unsigned on purpose.
 
 ## Configuration
 
