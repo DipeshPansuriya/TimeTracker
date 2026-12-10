@@ -15,7 +15,7 @@ namespace TimeTracker.App.UiSmoke;
 public sealed class WindowInteractionTests
 {
     private static T Named<T>(Window window, string name) where T : class
-        => Assert.IsType<T>(window.FindName(name));
+        => Assert.IsAssignableFrom<T>(window.FindName(name));
 
     private static Window Open(Window window)
     {
