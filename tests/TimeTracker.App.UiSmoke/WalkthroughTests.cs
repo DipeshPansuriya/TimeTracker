@@ -277,7 +277,7 @@ public sealed class WalkthroughTests
         Assert.True(SpinWait.SpinUntil(() => (found = FindPopUp()) is not null, Patience),
             "The pop-up never appeared.");
         ToFront(found!);                // for the screen capture and the click
-        return found;
+        return found!;
     }
 
     private static string Describe(AutomationElement box)
