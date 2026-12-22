@@ -22,7 +22,8 @@
 
                 <TextBlock Text="NOTE" Style="{StaticResource DialogLabel}"/>
                 <TextBox x:Name="NoteBox" Style="{StaticResource DialogInput}" MaxLength="500"
-                         TextWrapping="Wrap" Height="64" VerticalScrollBarVisibility="Auto"/>
+                         TextWrapping="Wrap" Height="64" VerticalScrollBarVisibility="Auto"
+                         TextChanged="OnNoteChanged"/>
 
                 <TextBlock x:Name="ErrorText" Text="Type a short reason, or choose Later."
                            Foreground="#C0392B" FontSize="12" FontFamily="Segoe UI"
