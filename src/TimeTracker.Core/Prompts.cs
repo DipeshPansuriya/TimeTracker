@@ -12,6 +12,7 @@ public sealed record NudgePrompt
     /// <summary>Only a running task has a third answer; with none it is a plain yes or no.</summary>
     public bool OffersCancel => _running;
 
+    /// <summary>The reminder for the day as it stands, with or without a running task.</summary>
     /// <param name="currentTitle">The running task's title, or null when nothing is running.</param>
     public static NudgePrompt For(string? currentTitle)
         => currentTitle is null

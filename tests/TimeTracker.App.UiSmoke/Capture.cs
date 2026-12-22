@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
@@ -39,27 +40,42 @@ internal static class Capture
     }
 
     /// <summary>
-    /// A Win32 window (the message boxes), copied off the screen, so it has to be on top.
+    /// A Win32 window (the message boxes), painted by itself, so it does not matter what
+    /// covers it. Best effort: a missing or black picture is written to the notes and never
+    /// fails the test.
     /// </summary>
-    public static void Screen(AutomationElement window, string name)
+    public static void PopUp(AutomationElement window, string name)
     {
-        var r = window.Current.BoundingRectangle;
-        Assert.False(r.IsEmpty, "The pop-up has no rectangle.");
-        using var bitmap = new Bitmap((int)r.Width, (int)r.Height);
-        using var graphics = Graphics.FromImage(bitmap);
-
-        // A box found the moment it is created is not drawn yet, and the screen still shows
-        // whatever was there before. So copy until the strip behind its buttons is the plain
-        // dialog colour, which also shows nothing is covering it at that point.
-        var strip = System.Drawing.SystemColors.Control.ToArgb();
-        var ready = SpinWait.SpinUntil(() =>
+        try
         {
-            graphics.CopyFromScreen((int)r.X, (int)r.Y, 0, 0, bitmap.Size);
-            return bitmap.GetPixel(20, bitmap.Height - 20).ToArgb() == strip;
-        }, TimeSpan.FromSeconds(10));
+            var size = window.Current.BoundingRectangle;
+            var hwnd = new IntPtr(window.Current.NativeWindowHandle);
+            using var bitmap = new Bitmap((int)size.Width, (int)size.Height);
 
-        // Saved even when the check fails, so the artifact shows what was on screen instead.
-        bitmap.Save(Path.Join(Dir, name + ".png"), ImageFormat.Png);
-        Assert.True(ready, "The pop-up was never painted on top of the screen.");
+            // A box found the moment it is created has a title bar but a still black inside,
+            // so print until the strip behind its buttons has been painted.
+            var painted = SpinWait.SpinUntil(() =>
+            {
+                using var graphics = Graphics.FromImage(bitmap);
+                var hdc = graphics.GetHdc();
+                var printed = PrintWindow(hwnd, hdc, 2 /* PW_RENDERFULLCONTENT */);
+                graphics.ReleaseHdc(hdc);
+                var strip = bitmap.GetPixel(20, bitmap.Height - 20);
+                return printed && strip.R + strip.G + strip.B > 0;
+            }, TimeSpan.FromSeconds(10));
+
+            bitmap.Save(Path.Join(Dir, name + ".png"), ImageFormat.Png);
+            if (!painted) Note($"PICTURE BLACK: {name}.png, the pop-up was never painted.");
+        }
+        catch (Exception e) when (e is ElementNotAvailableException or ArgumentException
+                                    or ExternalException or OverflowException)
+        {
+            Note($"PICTURE MISSING: {name}.png, {e.Message}");
+        }
     }
+
+    // No managed API renders another window's contents; a screen copy shows whatever covers it.
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 }

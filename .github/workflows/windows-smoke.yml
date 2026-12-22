@@ -64,6 +64,11 @@ jobs:
           TT_SCREENSHOT_DIR: ${{ github.workspace }}/ui-screenshots
         run: dotnet test tests/TimeTracker.App.UiSmoke --no-build -c Release --logger "console;verbosity=normal"
 
+      # In the log too, so a missing or black picture is seen without downloading the artifact.
+      - name: Show UI smoke notes
+        if: ${{ !cancelled() }}
+        run: Get-Content ui-screenshots/observations.txt
+
       # One picture per screen and pop-up (demo data only), plus observations.txt (issue #4).
       - name: Upload screenshots
         if: ${{ !cancelled() }}
