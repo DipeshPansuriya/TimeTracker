@@ -27,6 +27,7 @@ internal sealed class TestData : IDisposable
     /// <summary>A second view model over the same database with its own clock (nudge tests).</summary>
     public WidgetViewModel NewModel(Func<DateTime> clock) => new(Repo, clock);
 
+    /// <summary>Creates the throw-away database and seeds earlier days and today.</summary>
     /// <param name="liveClock">
     /// Anchor the seed on the real clock instead of <see cref="Now"/>. Summary's task rows and
     /// Review read <c>DateTime.Now</c> themselves, so screenshots of them only show sane durations

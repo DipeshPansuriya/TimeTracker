@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -55,7 +54,7 @@ public sealed class WalkthroughTests
 
         var shown = app.Raise("AskWhatYouAreWorkingOn");
         var box = WaitForPopUp();
-        Capture.Native(box, "nudge-running-task");
+        Capture.Screen(box, "nudge-running-task");
         Capture.Note($"nudge, running task: {Describe(box)}");
         Press(box, Yes);
         Finish(shown);
@@ -81,7 +80,7 @@ public sealed class WalkthroughTests
         // "Start one now?": Yes opens New task.
         var shown = app.Raise("AskWhatYouAreWorkingOn");
         var box = WaitForPopUp();
-        Capture.Native(box, "nudge-no-task");
+        Capture.Screen(box, "nudge-no-task");
         Capture.Note($"nudge, no task: {Describe(box)}");
         Assert.DoesNotContain("keeps it running", Describe(box), StringComparison.Ordinal);
         Press(box, Yes);
@@ -103,7 +102,7 @@ public sealed class WalkthroughTests
 
         var shown = app.Raise("AskForLocationNote");
         var box = WaitForPopUp();
-        Capture.Native(box, "location-note-prompt");
+        Capture.Screen(box, "location-note-prompt");
         Capture.Note($"location note: {Describe(box)}");
         Press(box, Yes);
         WaitFor<LocationNoteWindow>(window =>
@@ -230,34 +229,85 @@ public sealed class WalkthroughTests
                ?? throw new Xunit.Sdk.XunitException($"App has no field {name}.");
     }
 
-    private static IntPtr WaitForPopUp()
+    /// <summary>
+    /// The app's message box, or null. It is a top-level window, or a child of the window
+    /// that owns it, so both levels of this process's windows are searched.
+    /// </summary>
+    private static AutomationElement? FindPopUp()
     {
-        var found = IntPtr.Zero;
-        Assert.True(SpinWait.SpinUntil(() => (found = FindWindow("#32770", "Time tracker")) != IntPtr.Zero, Patience),
+        var popUp = new AndCondition(
+            new PropertyCondition(AutomationElement.ClassNameProperty, "#32770"),
+            new PropertyCondition(AutomationElement.NameProperty, "Time tracker"));
+
+        return AutomationElement.RootElement
+            .FindAll(TreeScope.Children,
+                new PropertyCondition(AutomationElement.ProcessIdProperty, Environment.ProcessId))
+            .Cast<AutomationElement>()
+            .Select(window => FindIn(window, popUp))
+            .FirstOrDefault(found => found is not null);
+    }
+
+    private static AutomationElement? FindIn(AutomationElement window, Condition popUp)
+    {
+        try
+        {
+            return window.FindFirst(TreeScope.Element | TreeScope.Children, popUp);
+        }
+        catch (ElementNotAvailableException)
+        {
+            return null;                // closed while being searched
+        }
+    }
+
+    private static void ToFront(AutomationElement box)
+    {
+        try
+        {
+            box.SetFocus();
+        }
+        catch (InvalidOperationException)
+        {
+            // Windows may refuse focus. The screen capture checks for itself that the box is on top.
+        }
+    }
+
+    private static AutomationElement WaitForPopUp()
+    {
+        AutomationElement? found = null;
+        Assert.True(SpinWait.SpinUntil(() => (found = FindPopUp()) is not null, Patience),
             "The pop-up never appeared.");
+        ToFront(found!);                // for the screen capture and the click
         return found;
     }
 
-    private static string Describe(IntPtr box)
-        => string.Join(" | ", AutomationElement.FromHandle(box)
+    private static string Describe(AutomationElement box)
+        => string.Join(" | ", box
             .FindAll(TreeScope.Children, Condition.TrueCondition)
             .Cast<AutomationElement>()
             .Where(e => e.Current.ControlType == ControlType.Text || e.Current.ControlType == ControlType.Button)
             .Select(e => e.Current.Name.ReplaceLineEndings(" ")));
 
-    /// <summary>Invokes the button until the box goes: a Win32 click on an inactive dialog can be dropped.</summary>
-    private static void Press(IntPtr box, string buttonId)
+    /// <summary>Invokes the button until the box goes: a click on an inactive dialog can be dropped.</summary>
+    private static void Press(AutomationElement box, string buttonId)
     {
         var clock = Stopwatch.StartNew();
-        while (IsWindow(box))
+        while (FindPopUp() is not null)
         {
             Assert.True(clock.Elapsed < Patience, $"The pop-up did not close on button {buttonId}.");
-            SetForegroundWindow(box);
-            var button = AutomationElement.FromHandle(box).FindFirst(TreeScope.Children,
-                new PropertyCondition(AutomationElement.AutomationIdProperty, buttonId));
-            Assert.NotNull(button);
-            ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
-            SpinWait.SpinUntil(() => !IsWindow(box), TimeSpan.FromSeconds(1));
+            try
+            {
+                ToFront(box);
+                var button = box.FindFirst(TreeScope.Children,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, buttonId));
+                Assert.NotNull(button);
+                ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            }
+            catch (ElementNotAvailableException)
+            {
+                // The box closed between being found and being used; the loop condition confirms it.
+            }
+
+            SpinWait.SpinUntil(() => FindPopUp() is null, TimeSpan.FromSeconds(1));
         }
     }
 
@@ -288,15 +338,4 @@ public sealed class WalkthroughTests
 
     private static void Finish(Task shown)
         => Assert.True(shown.Wait(Patience), "The app method did not return: something it opened is still up.");
-
-    [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string className, string title);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool IsWindow(IntPtr hwnd);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool SetForegroundWindow(IntPtr hwnd);
 }

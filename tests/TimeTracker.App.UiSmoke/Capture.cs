@@ -1,8 +1,8 @@
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -38,35 +38,28 @@ internal static class Capture
         png.Save(file);
     }
 
-    /// <summary>A Win32 window (the message boxes), painted by itself even if something covers it.</summary>
-    public static void Native(IntPtr hwnd, string name)
+    /// <summary>
+    /// A Win32 window (the message boxes), copied off the screen, so it has to be on top.
+    /// </summary>
+    public static void Screen(AutomationElement window, string name)
     {
-        Assert.True(GetWindowRect(hwnd, out var r), "The pop-up has no rectangle.");
-        using var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top);
+        var r = window.Current.BoundingRectangle;
+        Assert.False(r.IsEmpty, "The pop-up has no rectangle.");
+        using var bitmap = new Bitmap((int)r.Width, (int)r.Height);
+        using var graphics = Graphics.FromImage(bitmap);
 
-        // A box found the moment it is created has a title bar but a still black inside, so
-        // print until the strip behind its buttons has been painted.
+        // A box found the moment it is created is not drawn yet, and the screen still shows
+        // whatever was there before. So copy until the strip behind its buttons is the plain
+        // dialog colour, which also shows nothing is covering it at that point.
+        var strip = System.Drawing.SystemColors.Control.ToArgb();
         var ready = SpinWait.SpinUntil(() =>
         {
-            using var graphics = Graphics.FromImage(bitmap);
-            var hdc = graphics.GetHdc();
-            var painted = PrintWindow(hwnd, hdc, 2 /* PW_RENDERFULLCONTENT */);
-            graphics.ReleaseHdc(hdc);
-            var strip = bitmap.GetPixel(20, bitmap.Height - 20);
-            return painted && strip.R + strip.G + strip.B > 0;
+            graphics.CopyFromScreen((int)r.X, (int)r.Y, 0, 0, bitmap.Size);
+            return bitmap.GetPixel(20, bitmap.Height - 20).ToArgb() == strip;
         }, TimeSpan.FromSeconds(10));
-        Assert.True(ready, "The pop-up was never painted.");
+
+        // Saved even when the check fails, so the artifact shows what was on screen instead.
         bitmap.Save(Path.Join(Dir, name + ".png"), ImageFormat.Png);
+        Assert.True(ready, "The pop-up was never painted on top of the screen.");
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Rect { public int Left, Top, Right, Bottom; }
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
 }
