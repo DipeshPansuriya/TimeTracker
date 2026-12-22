@@ -43,13 +43,19 @@ internal static class Capture
     {
         Assert.True(GetWindowRect(hwnd, out var r), "The pop-up has no rectangle.");
         using var bitmap = new Bitmap(r.Right - r.Left, r.Bottom - r.Top);
-        using (var graphics = Graphics.FromImage(bitmap))
+
+        // A box found the moment it is created has a title bar but a still black inside, so
+        // print until the strip behind its buttons has been painted.
+        var ready = SpinWait.SpinUntil(() =>
         {
+            using var graphics = Graphics.FromImage(bitmap);
             var hdc = graphics.GetHdc();
             var painted = PrintWindow(hwnd, hdc, 2 /* PW_RENDERFULLCONTENT */);
             graphics.ReleaseHdc(hdc);
-            Assert.True(painted, "PrintWindow failed.");
-        }
+            var strip = bitmap.GetPixel(20, bitmap.Height - 20);
+            return painted && strip.R + strip.G + strip.B > 0;
+        }, TimeSpan.FromSeconds(10));
+        Assert.True(ready, "The pop-up was never painted.");
         bitmap.Save(Path.Join(Dir, name + ".png"), ImageFormat.Png);
     }
 

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using TimeTracker.Core;
 using AppClass = TimeTracker.App.App;
 using Condition = System.Windows.Automation.Condition;
@@ -82,15 +83,14 @@ public sealed class WalkthroughTests
         var box = WaitForPopUp();
         Capture.Native(box, "nudge-no-task");
         Capture.Note($"nudge, no task: {Describe(box)}");
+        // Which answer should open the New task dialog is what looks wrong here, so it is
+        // only written down, never required: a fix must not turn this test red.
         Press(box, Yes);
-        Finish(shown);                                                    // returns only if nothing else opened
-        Capture.Note("nudge, no task, answered Yes to 'Start one now?': no new-task dialog opened.");
+        NoteWhatOpened(shown, "Yes", "nudge-no-task-answered-yes");
 
         shown = app.Raise("AskWhatYouAreWorkingOn");
         Press(WaitForPopUp(), No);
-        CancelNewTask("nudge-no-task-answered-no");
-        Capture.Note("nudge, no task, answered No to 'Start one now?': the new-task dialog opened.");
-        Finish(shown);
+        NoteWhatOpened(shown, "No", "nudge-no-task-answered-no");
     }
 
     [Fact]
@@ -157,6 +157,10 @@ public sealed class WalkthroughTests
             _widget = new MainWindow { DataContext = model, ShowActivated = false };
             _widget.Bind(model);
             _widget.Show();
+
+            // The harness's App has started for real, so its 30-second timer could raise a
+            // second pop-up in the middle of a test.
+            (Field("_tick").GetValue(app) as DispatcherTimer)?.Stop();
 
             _oldModel = Field("_model").GetValue(app);
             _oldWidget = Field("_widget").GetValue(app);
@@ -239,6 +243,27 @@ public sealed class WalkthroughTests
         Capture.Wpf(dialog, name);
         Uia.Invoke(dialog, "Cancel");
     });
+
+    /// <summary>Records whether the answer opened the New task dialog, and closes it if so.</summary>
+    private static void NoteWhatOpened(Task shown, string answer, string name)
+    {
+        var opened = false;
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            StaHost.Run(() =>
+            {
+                var dialog = System.Windows.Application.Current.Windows.OfType<NewTaskWindow>()
+                    .FirstOrDefault(w => w.IsLoaded && w.IsVisible);
+                if (dialog is null) return;
+                Capture.Wpf(dialog, name);
+                Uia.Invoke(dialog, "Cancel");
+                opened = true;
+            });
+            return opened || shown.IsCompleted;
+        }, Patience), "Answering the pop-up neither returned nor opened the New task dialog.");
+        Finish(shown);
+        Capture.Note($"nudge, no task, answered {answer}: new-task dialog opened = {opened}.");
+    }
 
     private static void Finish(Task shown)
         => Assert.True(shown.Wait(Patience), "The app method did not return: something it opened is still up.");
