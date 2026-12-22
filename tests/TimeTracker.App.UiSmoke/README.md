@@ -26,7 +26,8 @@ text box value; no synthetic keystrokes or mouse input) and assert the result:
 
 **Screenshots and pop-ups.** `WalkthroughTests` photographs Settings, Summary (day, week, month)
 and Edit (finished, running, day), and opens the hourly nudge and location-note message boxes by
-calling the private `App` methods the timer calls, answering them through UI Automation. CI uploads
+calling the private `App` methods the timer calls, answering them through UI Automation; for the
+location note it also types and saves a note, puts one off and declines one. CI uploads
 the pictures and `observations.txt` as the `ui-screenshots` artifact. Demo data only.
 
 **Still manual:** the 30-second timer that raises the pop-ups, how they look on a real desktop

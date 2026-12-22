@@ -19,6 +19,7 @@ public partial class App : System.Windows.Application
     private WidgetViewModel? _model;
     private DispatcherTimer? _tick;
     private HotkeyHost? _hotkey;
+    private bool _prompting;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -61,8 +62,19 @@ public partial class App : System.Windows.Application
         _tick.Tick += (_, _) =>
         {
             _model.Refresh();
-            if (_model.NudgeIsDue()) AskWhatYouAreWorkingOn();
-            if (_model.NeedsLocationNote()) AskForLocationNote();
+
+            // The timer keeps ticking while a prompt is open; without this they stack up.
+            if (_prompting) return;
+            _prompting = true;
+            try
+            {
+                if (_model.NudgeIsDue()) AskWhatYouAreWorkingOn();
+                if (_model.LocationNoteIsDue()) AskForLocationNote();
+            }
+            finally
+            {
+                _prompting = false;
+            }
         };
         _tick.Start();
 
@@ -222,21 +234,17 @@ public partial class App : System.Windows.Application
     {
         if (_model is null) return;
 
-        var current = _model.Log.Current;
-        var prompt = current is null
-            ? "You have not recorded a task yet. Start one now?"
-            : $"Still on “{current.Title}”?";
+        var prompt = NudgePrompt.For(_model.Log.Current?.Title);
 
         var answer = System.Windows.MessageBox.Show(
-            prompt + Environment.NewLine + Environment.NewLine +
-            "Yes keeps it running. No lets you start something else.",
+            prompt.Message,
             "Time tracker",
-            current is null ? MessageBoxButton.YesNo : MessageBoxButton.YesNoCancel,
+            prompt.OffersCancel ? MessageBoxButton.YesNoCancel : MessageBoxButton.YesNo,
             MessageBoxImage.Question);
 
         _model.NudgeAnswered();
 
-        if (answer == MessageBoxResult.No)
+        if (answer != MessageBoxResult.Cancel && prompt.OpensNewTask(answer == MessageBoxResult.Yes))
         {
             ShowWidget();
             _widget?.StartNewTask();
@@ -245,7 +253,8 @@ public partial class App : System.Windows.Application
 
     /// <summary>
     /// §5: arriving at the office after midday having been elsewhere needs an explanation.
-    /// Asked once — declining records that it was asked so it does not nag.
+    /// Yes opens a box to type it; No records that it was asked; "Later" in the box asks
+    /// again after <see cref="LocationNotePrompt.PutOffFor"/>.
     /// </summary>
     private void AskForLocationNote()
     {
@@ -259,9 +268,9 @@ public partial class App : System.Windows.Application
 
         if (answer == MessageBoxResult.Yes)
         {
-            ShowWidget();
-            var review = new ReviewWindow(_model) { Owner = _widget };
-            if (review.ShowDialog() == true) _model.CompleteDay();
+            var dialog = new LocationNoteWindow();
+            if (dialog.ShowDialog() == true) _model.SetLocationNote(dialog.Note);
+            else _model.PutOffLocationNote();
         }
         else
         {

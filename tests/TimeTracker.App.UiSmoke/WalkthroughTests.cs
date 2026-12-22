@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using System.Windows.Media;
 using System.Windows.Threading;
 using TimeTracker.Core;
 using AppClass = TimeTracker.App.App;
@@ -16,7 +15,7 @@ namespace TimeTracker.App.UiSmoke;
 /// Issue #4: one picture of every screen, and the two pop-ups opened for real. The pop-ups are
 /// raised by calling the app's own private methods (what its 30-second timer calls) and are
 /// answered through UI Automation, not keystrokes. The timer wiring itself is not exercised.
-/// Behaviour that looks wrong is written to <c>observations.txt</c>, not asserted as correct.
+/// What each pop-up said is also written to <c>observations.txt</c>.
 /// </summary>
 public sealed class WalkthroughTests
 {
@@ -69,7 +68,7 @@ public sealed class WalkthroughTests
     }
 
     [Fact]
-    public void Hourly_nudge_with_no_task_opens()
+    public void Hourly_nudge_with_no_task_starts_one_on_yes()
     {
         using var data = new TestData(liveClock: true);
         var tomorrow = DateTime.Today.AddDays(1);
@@ -79,58 +78,101 @@ public sealed class WalkthroughTests
         Assert.Null(model.Log.Current);
         using var app = new AppUnderTest(model);
 
+        // "Start one now?": Yes opens New task.
         var shown = app.Raise("AskWhatYouAreWorkingOn");
         var box = WaitForPopUp();
         Capture.Native(box, "nudge-no-task");
         Capture.Note($"nudge, no task: {Describe(box)}");
-        // Which answer should open the New task dialog is what looks wrong here, so it is
-        // only written down, never required: a fix must not turn this test red.
+        Assert.DoesNotContain("keeps it running", Describe(box), StringComparison.Ordinal);
         Press(box, Yes);
-        NoteWhatOpened(shown, "Yes", "nudge-no-task-answered-yes");
+        CancelNewTask("nudge-no-task-yes-opens-new-task");
+        Finish(shown);
 
+        // No just closes: the method returns, which it cannot while a dialog is up.
         shown = app.Raise("AskWhatYouAreWorkingOn");
         Press(WaitForPopUp(), No);
-        NoteWhatOpened(shown, "No", "nudge-no-task-answered-no");
+        Finish(shown);
     }
 
     [Fact]
-    public void Client_visit_note_prompt_opens_and_both_answers_work()
+    public void Client_visit_note_can_be_typed_and_saved()
     {
         using var data = new TestData(liveClock: true);
+        var model = LateOfficeArrival(data);
+        using var app = new AppUnderTest(model);
+
+        var shown = app.Raise("AskForLocationNote");
+        var box = WaitForPopUp();
+        Capture.Native(box, "location-note-prompt");
+        Capture.Note($"location note: {Describe(box)}");
+        Press(box, Yes);
+        WaitFor<LocationNoteWindow>(window =>
+        {
+            Capture.Wpf(window, "location-note-box");
+
+            // Saving nothing keeps the window open and says why.
+            Uia.Invoke(window, "Save note");
+            Assert.True(window.IsVisible);
+
+            Uia.SetText((TextBox)window.FindName("NoteBox"), "  Customer site visit  ");
+            Capture.Wpf(window, "location-note-typed");
+            Uia.Invoke(window, "Save note");
+        });
+        Finish(shown);
+
+        Assert.Equal("Customer site visit", model.Day.Note);
+        Assert.Equal("Customer site visit", data.Repo.LoadDay(model.Day.Date)!.Note);
+        Assert.False(model.NeedsLocationNote());
+        Assert.False(model.LocationNoteIsDue());
+        Assert.False(model.DayComplete);            // noting a visit does not end the day
+    }
+
+    [Fact]
+    public void Client_visit_note_put_off_does_not_return_on_the_next_tick()
+    {
+        using var data = new TestData(liveClock: true);
+        var model = LateOfficeArrival(data);
+        using var app = new AppUnderTest(model);
+        Assert.True(model.LocationNoteIsDue());
+
+        var shown = app.Raise("AskForLocationNote");
+        Press(WaitForPopUp(), Yes);
+        WaitFor<LocationNoteWindow>(window => Uia.Invoke(window, "Later"));
+        Finish(shown);
+
+        Assert.Null(model.Day.Note);
+        Assert.True(model.NeedsLocationNote());
+        Assert.False(model.LocationNoteIsDue());
+        Assert.False(model.DayComplete);
+    }
+
+    [Fact]
+    public void Client_visit_note_declined_is_not_asked_again()
+    {
+        using var data = new TestData(liveClock: true);
+        var model = LateOfficeArrival(data);
+        using var app = new AppUnderTest(model);
+
+        var shown = app.Raise("AskForLocationNote");
+        Press(WaitForPopUp(), No);
+        Finish(shown);
+
+        Assert.False(model.NeedsLocationNote());
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>A client morning, then the office at 13:30, seen at 14:00 today.</summary>
+    private static WidgetViewModel LateOfficeArrival(TestData data)
+    {
         var today = DateTime.Today;
         data.Repo.SaveDay(WorkDay.Started(today.AddHours(9))
             .AtLocation(WorkLocation.Client, today.AddHours(9))
             .AtLocation(WorkLocation.Office, today.AddHours(13).AddMinutes(30)));
         var model = data.NewModel(() => today.AddHours(14));
         Assert.True(model.NeedsLocationNote());
-        using var app = new AppUnderTest(model);
-
-        // Yes: the app opens Review for the user to add the note.
-        var shown = app.Raise("AskForLocationNote");
-        var box = WaitForPopUp();
-        Capture.Native(box, "location-note-prompt");
-        Capture.Note($"location note: {Describe(box)}");
-        Press(box, Yes);
-        WaitFor<ReviewWindow>(review =>
-        {
-            Capture.Wpf(review, "location-note-yes-review");
-            Capture.Note($"location note, Yes: Review opened with {Count<TextBox>(review)} text box(es).");
-            Uia.Invoke(review, "Keep working");
-        });
-        Finish(shown);
-        var stillDue = model.NeedsLocationNote();
-        Capture.Note($"location note, Yes then 'Keep working': still due = {stillDue} " +
-                     "(True means the prompt returns on the next 30-second timer tick).");
-
-        // No: recorded as asked, so it does not come back.
-        if (!stillDue) return;
-        shown = app.Raise("AskForLocationNote");
-        Press(WaitForPopUp(), No);
-        Finish(shown);
-        Assert.False(model.NeedsLocationNote());
+        return model;
     }
-
-    // ── helpers ───────────────────────────────────────────────────────────────
 
     private static void Photograph(Window window, string name)
     {
@@ -244,37 +286,8 @@ public sealed class WalkthroughTests
         Uia.Invoke(dialog, "Cancel");
     });
 
-    /// <summary>Records whether the answer opened the New task dialog, and closes it if so.</summary>
-    private static void NoteWhatOpened(Task shown, string answer, string name)
-    {
-        var opened = false;
-        Assert.True(SpinWait.SpinUntil(() =>
-        {
-            StaHost.Run(() =>
-            {
-                var dialog = System.Windows.Application.Current.Windows.OfType<NewTaskWindow>()
-                    .FirstOrDefault(w => w.IsLoaded && w.IsVisible);
-                if (dialog is null) return;
-                Capture.Wpf(dialog, name);
-                Uia.Invoke(dialog, "Cancel");
-                opened = true;
-            });
-            return opened || shown.IsCompleted;
-        }, Patience), "Answering the pop-up neither returned nor opened the New task dialog.");
-        Finish(shown);
-        Capture.Note($"nudge, no task, answered {answer}: new-task dialog opened = {opened}.");
-    }
-
     private static void Finish(Task shown)
         => Assert.True(shown.Wait(Patience), "The app method did not return: something it opened is still up.");
-
-    private static int Count<T>(DependencyObject root)
-    {
-        var count = root is T ? 1 : 0;
-        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-            count += Count<T>(VisualTreeHelper.GetChild(root, i));
-        return count;
-    }
 
     [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindow(string className, string title);
