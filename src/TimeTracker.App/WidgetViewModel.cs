@@ -23,6 +23,7 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     private WorkingHoursPolicy _policy;
     private TrackingPreferences _prefs;
     private DateTime _lastNudge;
+    private readonly LocationNotePrompt _notePrompt = new();
 
     private bool _announcedHalfDay;
     private bool _announcedFullDay;
@@ -436,7 +437,12 @@ public sealed class WidgetViewModel : INotifyPropertyChanged
     /// True when a second-half office arrival still needs its explanation (§5).
     /// </summary>
     public bool NeedsLocationNote()
-        => CanTrack && _day.NeedsLocationNote(new TimeOnly(13, 0));
+        => CanTrack && _day.NeedsLocationNote(LocationNotePrompt.Midday);
+
+    /// <summary>As <see cref="NeedsLocationNote"/>, but quiet for a while after "Later".</summary>
+    public bool LocationNoteIsDue() => _notePrompt.IsDue(_day, _clock());
+
+    public void PutOffLocationNote() => _notePrompt.PutOff(_clock());
 
     public void SetLocationNote(string note)
     {

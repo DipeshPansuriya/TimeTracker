@@ -12,8 +12,11 @@ namespace TimeTracker.App.UiSmoke;
 /// asserts what is on screen and what happens. It still does NOT judge looks, layout, focus
 /// order or DPI: those stay with a person (see README.md in this folder).
 /// </summary>
-public sealed class WindowInteractionTests
+public sealed class WindowInteractionTests : IDisposable
 {
+    /// <summary>Runs after every test, also a failed one.</summary>
+    public void Dispose() => StaHost.CloseWindows();
+
     private static T Named<T>(Window window, string name) where T : class
         => Assert.IsAssignableFrom<T>(window.FindName(name));
 
