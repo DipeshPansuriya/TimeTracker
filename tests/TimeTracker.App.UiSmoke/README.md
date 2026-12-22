@@ -24,11 +24,14 @@ text box value; no synthetic keystrokes or mouse input) and assert the result:
   silences it; the client-visit location note is asked only after a client morning followed by an
   office arrival after 13:00, and only once.
 
-**Still manual (issue #4 stays open for these):** the pop-up itself for the hourly nudge and for
-the location-note question. Both are modal `MessageBox` calls from the private `App` timer, so
-they cannot be opened or answered without blocking the run; only the "is it due" decision is
-automated. Also manual: layout, colours, focus order, keyboard use, DPI, the tray icon, the global
-hotkey and a real working day.
+**Screenshots and pop-ups.** `WalkthroughTests` photographs Settings, Summary (day, week, month)
+and Edit (finished, running, day), and opens the hourly nudge and location-note message boxes by
+calling the private `App` methods the timer calls, answering them through UI Automation. CI uploads
+the pictures and `observations.txt` as the `ui-screenshots` artifact. Demo data only.
+
+**Still manual:** the 30-second timer that raises the pop-ups, how they look on a real desktop
+(on top, focus, sound), colours and layout on other screens, focus order, keyboard use, DPI, the
+tray icon, the global hotkey and a real working day.
 
 **What it does not prove:** layout, colours, focus order, keyboard use, DPI scaling, the tray
 icon, the global hotkey or any real workflow. It does not replace a human walkthrough

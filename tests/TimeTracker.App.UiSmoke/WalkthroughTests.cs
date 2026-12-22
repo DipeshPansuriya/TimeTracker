@@ -1,0 +1,264 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using TimeTracker.Core;
+using AppClass = TimeTracker.App.App;
+using Condition = System.Windows.Automation.Condition;
+
+namespace TimeTracker.App.UiSmoke;
+
+/// <summary>
+/// Issue #4: one picture of every screen, and the two pop-ups opened for real. The pop-ups are
+/// raised by calling the app's own private methods (what its 30-second timer calls) and are
+/// answered through UI Automation, not keystrokes. The timer wiring itself is not exercised.
+/// Behaviour that looks wrong is written to <c>observations.txt</c>, not asserted as correct.
+/// </summary>
+public sealed class WalkthroughTests
+{
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+
+    // Standard message box button ids.
+    private const string Yes = "6", No = "7";
+
+    [Fact]
+    public void Screens_are_photographed() => StaHost.Run(() =>
+    {
+        using var data = new TestData(liveClock: true);
+        Capture.Note($"run started {DateTime.Now:yyyy-MM-dd HH:mm} (runner local time)");
+
+        Photograph(new SettingsWindow(data.Model), "settings");
+
+        var summary = new SummaryWindow(data.Model) { ShowActivated = false };
+        summary.Show();
+        StaHost.Pump();
+        Capture.Wpf(summary, "summary-day");
+        Uia.Select(summary, "Week");
+        Capture.Wpf(summary, "summary-week");
+        Uia.Select(summary, "Month");
+        Capture.Wpf(summary, "summary-month");
+        summary.Close();
+
+        Photograph(new EditActivityWindow(data.Model.Log.Activities.First(a => !a.IsRunning)), "edit-task-finished");
+        Photograph(new EditActivityWindow(data.Model.Log.Current!), "edit-task-running");
+        Photograph(new EditActivityWindow(data.Model.Day), "edit-day");
+    });
+
+    [Fact]
+    public void Hourly_nudge_with_a_running_task_opens_and_both_answers_work()
+    {
+        using var data = new TestData(liveClock: true);
+        using var app = new AppUnderTest(data.Model);
+
+        var shown = app.Raise("AskWhatYouAreWorkingOn");
+        var box = WaitForPopUp();
+        Capture.Native(box, "nudge-running-task");
+        Capture.Note($"nudge, running task: {Describe(box)}");
+        Press(box, Yes);
+        Finish(shown);
+        Assert.Equal("Write report", data.Model.Log.Current?.Title);    // Yes keeps it running
+
+        shown = app.Raise("AskWhatYouAreWorkingOn");
+        Press(WaitForPopUp(), No);
+        CancelNewTask("nudge-no-opens-new-task");                         // No asks for the next task
+        Finish(shown);
+    }
+
+    [Fact]
+    public void Hourly_nudge_with_no_task_opens()
+    {
+        using var data = new TestData(liveClock: true);
+        var tomorrow = DateTime.Today.AddDays(1);
+        data.Repo.SaveDay(WorkDay.Started(tomorrow.AddHours(9))
+            .AtLocation(WorkLocation.Office, tomorrow.AddHours(9)));
+        var model = data.NewModel(() => tomorrow.AddHours(11));
+        Assert.Null(model.Log.Current);
+        using var app = new AppUnderTest(model);
+
+        var shown = app.Raise("AskWhatYouAreWorkingOn");
+        var box = WaitForPopUp();
+        Capture.Native(box, "nudge-no-task");
+        Capture.Note($"nudge, no task: {Describe(box)}");
+        Press(box, Yes);
+        Finish(shown);                                                    // returns only if nothing else opened
+        Capture.Note("nudge, no task, answered Yes to 'Start one now?': no new-task dialog opened.");
+
+        shown = app.Raise("AskWhatYouAreWorkingOn");
+        Press(WaitForPopUp(), No);
+        CancelNewTask("nudge-no-task-answered-no");
+        Capture.Note("nudge, no task, answered No to 'Start one now?': the new-task dialog opened.");
+        Finish(shown);
+    }
+
+    [Fact]
+    public void Client_visit_note_prompt_opens_and_both_answers_work()
+    {
+        using var data = new TestData(liveClock: true);
+        var today = DateTime.Today;
+        data.Repo.SaveDay(WorkDay.Started(today.AddHours(9))
+            .AtLocation(WorkLocation.Client, today.AddHours(9))
+            .AtLocation(WorkLocation.Office, today.AddHours(13).AddMinutes(30)));
+        var model = data.NewModel(() => today.AddHours(14));
+        Assert.True(model.NeedsLocationNote());
+        using var app = new AppUnderTest(model);
+
+        // Yes: the app opens Review for the user to add the note.
+        var shown = app.Raise("AskForLocationNote");
+        var box = WaitForPopUp();
+        Capture.Native(box, "location-note-prompt");
+        Capture.Note($"location note: {Describe(box)}");
+        Press(box, Yes);
+        WaitFor<ReviewWindow>(review =>
+        {
+            Capture.Wpf(review, "location-note-yes-review");
+            Capture.Note($"location note, Yes: Review opened with {Count<TextBox>(review)} text box(es).");
+            Uia.Invoke(review, "Keep working");
+        });
+        Finish(shown);
+        var stillDue = model.NeedsLocationNote();
+        Capture.Note($"location note, Yes then 'Keep working': still due = {stillDue} " +
+                     "(True means the prompt returns on the next 30-second timer tick).");
+
+        // No: recorded as asked, so it does not come back.
+        if (!stillDue) return;
+        shown = app.Raise("AskForLocationNote");
+        Press(WaitForPopUp(), No);
+        Finish(shown);
+        Assert.False(model.NeedsLocationNote());
+    }
+
+    // ── helpers ───────────────────────────────────────────────────────────────
+
+    private static void Photograph(Window window, string name)
+    {
+        window.ShowActivated = false;
+        window.Show();
+        StaHost.Pump();
+        Capture.Wpf(window, name);
+        window.Close();
+        StaHost.Pump();
+    }
+
+    /// <summary>Points the running <see cref="AppClass"/> at demo data and a widget, then puts it back.</summary>
+    private sealed class AppUnderTest : IDisposable
+    {
+        private object? _oldModel, _oldWidget;
+        private MainWindow? _widget;
+
+        public AppUnderTest(WidgetViewModel model) => StaHost.Run(() =>
+        {
+            var app = System.Windows.Application.Current;
+            Capture.Note("windows already open before the pop-up: " +
+                         string.Join(", ", app.Windows.Cast<Window>().Select(w => w.GetType().Name).DefaultIfEmpty("none")));
+
+            _widget = new MainWindow { DataContext = model, ShowActivated = false };
+            _widget.Bind(model);
+            _widget.Show();
+
+            _oldModel = Field("_model").GetValue(app);
+            _oldWidget = Field("_widget").GetValue(app);
+            Field("_model").SetValue(app, model);
+            Field("_widget").SetValue(app, _widget);
+        });
+
+        /// <summary>Calls a private App method; the task completes once every dialog it opened is closed.</summary>
+        public Task Raise(string method)
+        {
+            var target = typeof(AppClass).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.NotNull(target);
+            return Task.Run(() => StaHost.Run(() => target.Invoke(System.Windows.Application.Current, null)));
+        }
+
+        public void Dispose() => StaHost.Run(() =>
+        {
+            Field("_model").SetValue(System.Windows.Application.Current, _oldModel);
+            Field("_widget").SetValue(System.Windows.Application.Current, _oldWidget);
+            _widget?.Close();           // the widget hides rather than closes
+        });
+
+        private static FieldInfo Field(string name)
+            => typeof(AppClass).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)
+               ?? throw new Xunit.Sdk.XunitException($"App has no field {name}.");
+    }
+
+    private static IntPtr WaitForPopUp()
+    {
+        var found = IntPtr.Zero;
+        Assert.True(SpinWait.SpinUntil(() => (found = FindWindow("#32770", "Time tracker")) != IntPtr.Zero, Patience),
+            "The pop-up never appeared.");
+        return found;
+    }
+
+    private static string Describe(IntPtr box)
+        => string.Join(" | ", AutomationElement.FromHandle(box)
+            .FindAll(TreeScope.Children, Condition.TrueCondition)
+            .Cast<AutomationElement>()
+            .Where(e => e.Current.ControlType == ControlType.Text || e.Current.ControlType == ControlType.Button)
+            .Select(e => e.Current.Name.ReplaceLineEndings(" ")));
+
+    /// <summary>Invokes the button until the box goes: a Win32 click on an inactive dialog can be dropped.</summary>
+    private static void Press(IntPtr box, string buttonId)
+    {
+        var clock = Stopwatch.StartNew();
+        while (IsWindow(box))
+        {
+            Assert.True(clock.Elapsed < Patience, $"The pop-up did not close on button {buttonId}.");
+            SetForegroundWindow(box);
+            var button = AutomationElement.FromHandle(box).FindFirst(TreeScope.Children,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, buttonId));
+            Assert.NotNull(button);
+            ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+            SpinWait.SpinUntil(() => !IsWindow(box), TimeSpan.FromSeconds(1));
+        }
+    }
+
+    /// <summary>Waits for a dialog the app opened, then runs <paramref name="act"/> on it on the UI thread.</summary>
+    private static void WaitFor<T>(Action<T> act) where T : Window
+    {
+        var done = SpinWait.SpinUntil(() =>
+        {
+            var handled = false;
+            StaHost.Run(() =>
+            {
+                var window = System.Windows.Application.Current.Windows.OfType<T>()
+                    .FirstOrDefault(w => w.IsLoaded && w.IsVisible);
+                if (window is null) return;
+                act(window);
+                handled = true;
+            });
+            return handled;
+        }, Patience);
+        Assert.True(done, $"{typeof(T).Name} never opened.");
+    }
+
+    private static void CancelNewTask(string name) => WaitFor<NewTaskWindow>(dialog =>
+    {
+        Capture.Wpf(dialog, name);
+        Uia.Invoke(dialog, "Cancel");
+    });
+
+    private static void Finish(Task shown)
+        => Assert.True(shown.Wait(Patience), "The app method did not return: something it opened is still up.");
+
+    private static int Count<T>(DependencyObject root)
+    {
+        var count = root is T ? 1 : 0;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            count += Count<T>(VisualTreeHelper.GetChild(root, i));
+        return count;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "FindWindowW", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string className, string title);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetForegroundWindow(IntPtr hwnd);
+}

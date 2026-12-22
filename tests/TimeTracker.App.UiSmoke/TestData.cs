@@ -27,8 +27,14 @@ internal sealed class TestData : IDisposable
     /// <summary>A second view model over the same database with its own clock (nudge tests).</summary>
     public WidgetViewModel NewModel(Func<DateTime> clock) => new(Repo, clock);
 
-    public TestData()
+    /// <param name="liveClock">
+    /// Anchor the seed on the real clock instead of <see cref="Now"/>. Summary's task rows and
+    /// Review read <c>DateTime.Now</c> themselves, so screenshots of them only show sane durations
+    /// when the seeded day is really today.
+    /// </param>
+    public TestData(bool liveClock = false)
     {
+        var clock = liveClock ? DateTime.Now : Now;
         _dir = Path.Join(Path.GetTempPath(), "tt-ui-smoke", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_dir);
 
@@ -38,7 +44,7 @@ internal sealed class TestData : IDisposable
         var repo = Repo = new TimesheetRepository(_db);
 
         // Earlier weekdays this month: complete days with two tasks each.
-        for (var d = new DateTime(2026, 8, 3); d.Date < Now.Date; d = d.AddDays(1))
+        for (var d = liveClock ? clock.Date.AddDays(-25) : new DateTime(2026, 8, 3); d.Date < clock.Date; d = d.AddDays(1))
         {
             if (d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) continue;
 
@@ -53,16 +59,22 @@ internal sealed class TestData : IDisposable
         }
 
         // Today: started, on a break earlier, one finished task and one still running.
-        var today = Now.Date;
-        repo.SaveDay(WorkDay.Started(today.AddHours(9).AddMinutes(5))
-            .AtLocation(WorkLocation.Home, today.AddHours(9).AddMinutes(5))
-            .WithBreak(today.AddHours(12), today.AddHours(12).AddMinutes(30)));
+        var today = clock.Date;
+
+        // On a live clock the times are spread over however much of today has passed, so
+        // nothing lands in the future whatever hour the run starts.
+        DateTime At(double fixedHour, double share)
+            => today + (liveClock ? (clock - today) * share : TimeSpan.FromHours(fixedHour));
+
+        repo.SaveDay(WorkDay.Started(At(9 + 5 / 60.0, 0.2))
+            .AtLocation(WorkLocation.Home, At(9 + 5 / 60.0, 0.2))
+            .WithBreak(At(12, 0.55), At(12.5, 0.6)));
 
         repo.SaveActivities(ActivityLog.Empty(DateOnly.FromDateTime(today))
-            .Record("Stand-up", "Acme", today.AddHours(9).AddMinutes(30), today.AddHours(10))
-            .Start("Write report", "Globex", today.AddHours(13)));
+            .Record("Stand-up", "Acme", At(9.5, 0.3), At(10, 0.4))
+            .Start("Write report", "Globex", At(13, 0.7)));
 
-        Model = new WidgetViewModel(repo, () => Now);
+        Model = new WidgetViewModel(repo, () => clock);
     }
 
     public void Dispose()

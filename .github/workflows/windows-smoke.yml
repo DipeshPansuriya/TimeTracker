@@ -57,10 +57,21 @@ jobs:
 
       # Builds and loads every window on an STA thread with seeded data, then drives Settings,
       # Summary (day/week/month), Edit activity and the start-of-day prompt through UI Automation
-      # and checks the nudge/location-note logic (issue #4). No synthetic keystrokes.
+      # opens the nudge and location-note pop-ups and photographs each (issue #4). No synthetic keystrokes.
       - name: Test (UI smoke, windows load and respond)
         if: ${{ !cancelled() }}
+        env:
+          TT_SCREENSHOT_DIR: ${{ github.workspace }}/ui-screenshots
         run: dotnet test tests/TimeTracker.App.UiSmoke --no-build -c Release --logger "console;verbosity=normal"
+
+      # One picture per screen and pop-up (demo data only), plus observations.txt (issue #4).
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-screenshots
+          path: ui-screenshots/
+          if-no-files-found: error
 
   installer:
     name: Installer end to end
