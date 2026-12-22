@@ -9,8 +9,11 @@ namespace TimeTracker.App.UiSmoke;
 /// the code-behind survives its first render. It does NOT prove layout, colour, focus or
 /// keyboard behaviour, and it is not a substitute for a person using the app (issue #4).
 /// </summary>
-public sealed class WindowLoadTests
+public sealed class WindowLoadTests : IDisposable
 {
+    /// <summary>Runs after every test, also a failed one.</summary>
+    public void Dispose() => StaHost.CloseWindows();
+
     /// <summary>Guard against a false green: a failure on the UI thread must reach the test.</summary>
     [Fact]
     public void The_harness_reports_a_failure_from_the_ui_thread()

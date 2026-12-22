@@ -201,7 +201,7 @@ public partial class SummaryWindow : Window
                 ? Visibility.Collapsed : Visibility.Visible,
             Times: $"{a.Start:HH\\:mm}-{(a.End is { } e ? e.ToString("HH\\:mm") : "running")}",
             Duration: Hhmm(a.DurationAt(now)),
-            Status: a.Status.ToString(),
+            Status: a.Status.Label(),
             StatusFg: a.Status switch
             {
                 ActivityStatus.Completed => "#2E7D5B",

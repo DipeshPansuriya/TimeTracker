@@ -14,6 +14,7 @@ public partial class EditActivityWindow : Window
 {
     private readonly Activity? _activity;
     private readonly bool _dayMode;
+    private readonly IReadOnlyList<ActivityStatus> _offered = [];
 
     /// <summary>Edit a recorded activity.</summary>
     /// <param name="statuses">
@@ -47,8 +48,9 @@ public partial class EditActivityWindow : Window
 
         var offered = (statuses ?? [.. Enum.GetValues<ActivityStatus>()]).ToList();
         if (!offered.Contains(activity.Status)) offered.Insert(0, activity.Status);
-        StatusBox.ItemsSource = offered;
-        StatusBox.SelectedItem = activity.Status;
+        _offered = offered;
+        StatusBox.ItemsSource = offered.Select(s => s.Label()).ToList();
+        StatusBox.SelectedIndex = offered.IndexOf(activity.Status);
 
         Loaded += (_, _) => { TitleBox.Focus(); TitleBox.SelectAll(); };
     }
@@ -127,7 +129,8 @@ public partial class EditActivityWindow : Window
         Description = description.Length == 0 ? string.Empty : description;
         Start = start;
         End = end;
-        Status = StatusBox.SelectedItem is ActivityStatus s ? s
+        Status = StatusBox.SelectedIndex >= 0 && StatusBox.SelectedIndex < _offered.Count
+              ? _offered[StatusBox.SelectedIndex]
               : _activity?.Status ?? ActivityStatus.InProgress;
 
         DialogResult = true;
