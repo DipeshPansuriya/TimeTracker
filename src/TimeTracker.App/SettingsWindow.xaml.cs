@@ -57,7 +57,7 @@ public partial class SettingsWindow : Window
         {
             var box = new CheckBox
             {
-                Content = Humanise(status),
+                Content = status.Label(),
                 FontFamily = new System.Windows.Media.FontFamily("Segoe UI"),
                 FontSize = 13,
                 Margin = new Thickness(0, 0, 6, 6),
@@ -203,14 +203,6 @@ public partial class SettingsWindow : Window
         Load(WorkingHoursPolicy.Default, TrackingPreferences.Default);
         ErrorText.Visibility = Visibility.Collapsed;
     }
-
-    private static string Humanise(ActivityStatus status) => status switch
-    {
-        ActivityStatus.NotStarted => "Not started",
-        ActivityStatus.InProgress => "In progress",
-        ActivityStatus.OnHold => "On hold",
-        _ => status.ToString()
-    };
 
     private void Fail(string message, Control focus)
     {

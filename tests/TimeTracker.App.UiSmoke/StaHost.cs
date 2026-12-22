@@ -1,6 +1,7 @@
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Threading;
+using TimeTracker.App;
 using AppClass = TimeTracker.App.App;
 
 namespace TimeTracker.App.UiSmoke;
@@ -72,6 +73,21 @@ internal static class StaHost
             new Action(() => frame.Continue = false));
         Dispatcher.PushFrame(frame);
     }
+
+    /// <summary>
+    /// Closes every window on screen. Each test class calls this when a test ends, passed or
+    /// failed, so nothing is left to cover or confuse the next one. The first-run wizard the
+    /// real App opens at start is only minimised: closing it would mark first run as done in
+    /// this machine's own database.
+    /// </summary>
+    public static void CloseWindows() => Run(() =>
+    {
+        foreach (var window in Application.Current.Windows.Cast<Window>().Where(w => w.IsVisible).ToList())
+        {
+            if (window is SetupWizardWindow) window.WindowState = WindowState.Minimized;
+            else window.Close();            // the widget hides rather than closes
+        }
+    });
 
     /// <summary>Shows the window, waits for Loaded, checks it has a real size, then closes it.</summary>
     public static void LoadAndClose(Window window)
