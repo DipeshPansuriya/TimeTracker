@@ -116,8 +116,13 @@ public sealed class WalkthroughTests : IDisposable
             // Saving nothing keeps the window open and says why.
             Uia.Invoke(window, "Save note");
             Assert.True(window.IsVisible);
+            var error = (TextBlock)window.FindName("ErrorText");
+            Assert.Equal(Visibility.Visible, error.Visibility);
 
+            // Typing a reason takes the complaint away, without pressing anything.
             Uia.SetText((TextBox)window.FindName("NoteBox"), "  Customer site visit  ");
+            StaHost.Pump();
+            Assert.Equal(Visibility.Collapsed, error.Visibility);
             Capture.Wpf(window, "location-note-typed");
             Uia.Invoke(window, "Save note");
         });
