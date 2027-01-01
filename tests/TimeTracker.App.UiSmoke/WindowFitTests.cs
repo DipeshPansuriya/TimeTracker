@@ -22,14 +22,15 @@ public sealed class WindowFitTests : IDisposable
     public void SettingsWindow_keeps_save_and_cancel_on_a_short_screen() => StaHost.Run(() =>
     {
         using var data = new TestData();
-        Check(new SettingsWindow(data.Model), "short-screen-settings", "Save", "Cancel");
+        Check(new SettingsWindow(data.Model), "short-screen-settings", Short, "Save", "Cancel");
     });
 
     [Fact]
     public void ReviewWindow_keeps_its_buttons_on_a_short_screen() => StaHost.Run(() =>
     {
         using var data = new TestData();
-        Check(new ReviewWindow(data.Model), "short-screen-review", "Complete day", "Keep working");
+        // Two seeded activities make this dialog shorter than Short, so it needs less room to scroll.
+        Check(new ReviewWindow(data.Model), "short-screen-review", 260, "Complete day", "Keep working");
     });
 
     [Fact]
@@ -37,25 +38,25 @@ public sealed class WindowFitTests : IDisposable
     {
         using var data = new TestData();
         var done = data.Model.Log.Activities.First(a => !a.IsRunning);
-        Check(new EditActivityWindow(done), "short-screen-edit-activity", "Save", "Cancel");
+        Check(new EditActivityWindow(done), "short-screen-edit-activity", Short, "Save", "Cancel");
     });
 
     [Fact]
     public void SummaryWindow_keeps_close_on_a_short_screen() => StaHost.Run(() =>
     {
         using var data = new TestData();
-        Check(new SummaryWindow(data.Model), "short-screen-summary", "Close", "Export CSV");
+        Check(new SummaryWindow(data.Model), "short-screen-summary", Short, "Close", "Export CSV");
     });
 
-    private static void Check(Window window, string picture, params string[] buttons)
+    private static void Check(Window window, string picture, double workArea, params string[] buttons)
     {
-        ScreenFit.WorkAreaHeightOverride = Short;
+        ScreenFit.WorkAreaHeightOverride = workArea;
         window.ShowActivated = false;
         window.Show();
         StaHost.Pump();
         window.UpdateLayout();
 
-        Assert.True(window.ActualHeight <= Short, $"Window is {window.ActualHeight} high.");
+        Assert.True(window.ActualHeight <= workArea, $"Window is {window.ActualHeight} high.");
 
         foreach (var text in buttons)
         {
