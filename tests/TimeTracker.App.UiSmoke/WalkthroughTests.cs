@@ -1,10 +1,14 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using TimeTracker.Core;
+using Forms = System.Windows.Forms;
 using AppClass = TimeTracker.App.App;
 using Condition = System.Windows.Automation.Condition;
 
@@ -168,6 +172,156 @@ public sealed class WalkthroughTests : IDisposable
         Assert.False(model.NeedsLocationNote());
     }
 
+    // ── tray icon, global shortcut, focus order ───────────────────────────────
+
+    /// <summary>
+    /// The icon the app built at start. Whether Windows really draws it in the notification
+    /// area, and the mouse clicks on it, are not checked.
+    /// </summary>
+    [Fact]
+    public void Tray_icon_is_created_and_its_menu_opens_the_report()
+    {
+        using var data = new TestData(liveClock: true);
+        using var app = new AppUnderTest(data.Model);
+        var tray = AppField<Forms.NotifyIcon>("_tray");
+
+        StaHost.Run(() =>
+        {
+            Assert.True(tray.Visible);
+            Assert.Equal("Time tracker", tray.Text);
+            Assert.NotNull(tray.Icon);
+
+            var menu = tray.ContextMenuStrip!;
+            var items = menu.Items.OfType<Forms.ToolStripMenuItem>().ToList();
+            Assert.Equal(
+                ["Show widget", "Review / edit today", "Day, week and month report",
+                 "Settings", "Complete day", "Exit"],
+                items.Select(i => i.Text!));
+
+            menu.Show(new System.Drawing.Point(0, 0));
+            StaHost.Pump();
+            using (var bitmap = new System.Drawing.Bitmap(menu.Width, menu.Height))
+            {
+                menu.DrawToBitmap(bitmap, new System.Drawing.Rectangle(0, 0, menu.Width, menu.Height));
+                Capture.Bitmap(bitmap, "tray-menu");
+            }
+            menu.Close();
+
+            items[0].PerformClick();                          // Show widget
+        });
+        WaitFor<MainWindow>(widget => Capture.Wpf(widget, "widget"));
+
+        StaHost.Run(() => tray.ContextMenuStrip!.Items.Cast<Forms.ToolStripItem>()
+            .Single(i => i.Text == "Day, week and month report").PerformClick());
+        WaitFor<SummaryWindow>(window => window.Close());
+    }
+
+    /// <summary>
+    /// The shortcut is registered with Windows, and the message Windows sends for it opens New
+    /// task. The message is posted to the app's own message window: no keys are simulated, so
+    /// the physical key press itself is not checked.
+    /// </summary>
+    [Fact]
+    public void Global_shortcut_is_registered_and_its_message_opens_one_new_task()
+    {
+        using var data = new TestData(liveClock: true);
+        using var app = new AppUnderTest(data.Model);
+        var host = AppField<object>("_hotkey");
+        var handle = IntPtr.Zero;
+
+        StaHost.Run(() =>
+        {
+            handle = ((HwndSource)Private(host, "_source")).Handle;
+            Assert.True((bool)Private(host, "_registered"), "The default shortcut is not registered.");
+
+            // Windows refuses the same combination a second time, so the first one is real.
+            var other = (IDisposable)Activator.CreateInstance(host.GetType(), nonPublic: true)!;
+            using (other)
+                Assert.False((bool)host.GetType().GetMethod("Register")!
+                    .Invoke(other, [HotkeyGesture.Default])!);
+        });
+
+        const uint wmHotkey = 0x0312;
+        const int hotkeyId = 0x7154;                    // HotkeyHost.HotkeyId
+        Assert.True(PostMessage(handle, wmHotkey, hotkeyId, IntPtr.Zero));
+        WaitFor<NewTaskWindow>(window => Capture.Wpf(window, "hotkey-new-task"));
+
+        // A second press while it is open must not open a second one.
+        Assert.True(PostMessage(handle, wmHotkey, hotkeyId, IntPtr.Zero));
+        StaHost.Run(StaHost.Pump);
+        StaHost.Run(() =>
+        {
+            var open = System.Windows.Application.Current.Windows.OfType<NewTaskWindow>().ToList();
+            Uia.Invoke(Assert.Single(open), "Cancel");
+        });
+    }
+
+    /// <summary>
+    /// Walks the tab order the way the Tab key does (WPF focus traversal, no keystrokes):
+    /// every control is reached, and focus never jumps back up the window.
+    /// </summary>
+    [Fact]
+    public void Tab_order_reaches_every_control_from_top_to_bottom() => StaHost.Run(() =>
+    {
+        using var data = new TestData(liveClock: true);
+
+        WalkTabOrder(new SettingsWindow(data.Model), "settings");
+        WalkTabOrder(new EditActivityWindow(data.Model.Log.Activities.First(a => !a.IsRunning)), "edit-task");
+        WalkTabOrder(new NewTaskWindow(data.Model.Log.CurrentCustomer, data.Model.RecentCustomers()), "new-task");
+        WalkTabOrder(new LocationNoteWindow(), "location-note");
+    });
+
+    private static void WalkTabOrder(Window window, string name)
+    {
+        window.Show();
+        window.Activate();
+        StaHost.Pump();
+        window.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+
+        var order = new List<FrameworkElement>();
+        while (Keyboard.FocusedElement is FrameworkElement focused && !order.Contains(focused))
+        {
+            order.Add(focused);
+            focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        }
+
+        Capture.Note($"tab order, {name}: {string.Join(" > ", order.Select(Label))}");
+        Capture.Wpf(window, "focus-" + name);
+
+        var expected = Descendants(window)
+            .Where(c => c is TextBox or System.Windows.Controls.Button or CheckBox or RadioButton or ComboBox)
+            .Cast<Control>()
+            .Where(c => c is { IsVisible: true, IsEnabled: true, Focusable: true, IsTabStop: true })
+            .ToList();
+        Assert.NotEmpty(expected);
+        foreach (var control in expected)
+            Assert.True(order.Any(o => o == control || control.IsAncestorOf(o)),
+                $"{name}: Tab never reaches {Label(control)}.");
+
+        var tops = order.Select(o => o.TransformToAncestor(window).Transform(default).Y).ToList();
+        for (var i = 1; i < tops.Count; i++)
+            Assert.True(tops[i] > tops[i - 1] - 12,
+                $"{name}: Tab jumps back up at {Label(order[i])}.");
+
+        window.Close();
+        StaHost.Pump();
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        for (var i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (var deeper in Descendants(child)) yield return deeper;
+        }
+    }
+
+    private static string Label(FrameworkElement element)
+        => element.Name is { Length: > 0 } name ? name
+            : element is ContentControl { Content: string text } ? text
+            : element.GetType().Name;
+
     // ── helpers ───────────────────────────────────────────────────────────────
 
     /// <summary>A client morning, then the office at 13:30, seen at 14:00 today.</summary>
@@ -191,6 +345,27 @@ public sealed class WalkthroughTests : IDisposable
         window.Close();
         StaHost.Pump();
     }
+
+    private static object Private(object target, string field)
+        => target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(target)!;
+
+    /// <summary>Something the app builds at start, waiting for that start to have happened.</summary>
+    private static T AppField<T>(string name) where T : class
+    {
+        T? value = null;
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            StaHost.Run(() => value = typeof(AppClass)
+                .GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(System.Windows.Application.Current) as T);
+            return value is not null;
+        }, Patience), $"The app never set {name}.");
+        return value!;
+    }
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
     /// <summary>Points the running <see cref="AppClass"/> at demo data and a widget, then puts it back.</summary>
     private sealed class AppUnderTest : IDisposable

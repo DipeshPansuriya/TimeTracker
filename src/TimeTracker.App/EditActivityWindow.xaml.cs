@@ -25,6 +25,7 @@ public partial class EditActivityWindow : Window
     public EditActivityWindow(Activity activity, IReadOnlyList<ActivityStatus>? statuses = null)
     {
         InitializeComponent();
+        ScreenFit.Attach(this);
         _activity = activity;
 
         HeadingText.Text = "Edit activity";
@@ -59,6 +60,7 @@ public partial class EditActivityWindow : Window
     public EditActivityWindow(WorkDay day)
     {
         InitializeComponent();
+        ScreenFit.Attach(this);
         _dayMode = true;
 
         HeadingText.Text = "Edit today's hours";

@@ -39,6 +39,10 @@ internal static class Capture
         png.Save(file);
     }
 
+    /// <summary>A picture already drawn, such as the tray menu.</summary>
+    public static void Bitmap(Bitmap bitmap, string name)
+        => bitmap.Save(Path.Join(Dir, name + ".png"), ImageFormat.Png);
+
     /// <summary>
     /// A Win32 window (the message boxes), painted by itself, so it does not matter what
     /// covers it. Best effort: a missing or black picture is written to the notes and never

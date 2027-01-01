@@ -56,7 +56,7 @@
 
             <Border DockPanel.Dock="Top" Height="1" Background="#E4E6EA" Margin="24,14,24,0"/>
 
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="24,16,24,16">
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Margin="24,16,24,16">
                 <StackPanel>
 
                     <!-- headline figures -->
@@ -204,7 +204,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock Text="Confidential · Internal use only" Foreground="#9AA0A8"
+                    <TextBlock Text="Confidential · Internal use only" Foreground="{StaticResource InkMuted}"
                                FontSize="11" FontFamily="Segoe UI" Margin="0,24,0,0"
                                HorizontalAlignment="Right"/>
                 </StackPanel>

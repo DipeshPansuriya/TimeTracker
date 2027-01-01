@@ -9,6 +9,9 @@ SetupWizardWindow and NewTaskWindow.
 first render, each window reaches `Loaded` with a non-empty size, and no exception escapes an
 event handler.
 
+**Short screens.** `WindowFitTests` fakes a low work area and checks that Settings, Review, Edit
+activity and Summary stay within it, keep their buttons inside the window and can scroll.
+
 **Interaction checks (issue #4, automated part).** `WindowInteractionTests` also drive the windows
 through WPF UI Automation (find a control by name, invoke a button, select a radio button, set a
 text box value; no synthetic keystrokes or mouse input) and assert the result:
@@ -30,13 +33,20 @@ calling the private `App` methods the timer calls, answering them through UI Aut
 location note it also types and saves a note, puts one off and declines one. CI uploads
 the pictures and `observations.txt` as the `ui-screenshots` artifact. Demo data only.
 
-**Still manual:** the 30-second timer that raises the pop-ups, how they look on a real desktop
-(on top, focus, sound), colours and layout on other screens, focus order, keyboard use, DPI, the
-tray icon, the global hotkey and a real working day.
+**Tray, shortcut and tab order.** `WalkthroughTests` also checks the tray icon the app builds
+(visible, menu items, a picture of the menu, and that the menu opens the widget and the report),
+that the global shortcut is registered with Windows and that its window message opens one New task
+dialog, and that focus traversal reaches every control of Settings, Edit activity, New task and
+the location note from top to bottom.
 
-**What it does not prove:** layout, colours, focus order, keyboard use, DPI scaling, the tray
-icon, the global hotkey or any real workflow. It does not replace a human walkthrough
-(issue #4 stays open until a person has used the screens).
+**Still manual:** the 30-second timer that raises the pop-ups, how they look on a real desktop
+(on top, focus, sound), colours and layout on other screens, how the focus outline looks, typing
+through a whole screen with the keyboard, real DPI scaling and multiple monitors, the tray icon in
+the notification area and mouse clicks on it, the physical shortcut key press and a real working
+day.
+
+**What it does not prove:** how the screens look and feel to a person, DPI scaling or any real
+working day.
 
 Windows only. It runs in `.github/workflows/windows-smoke.yml`; the Linux CI job only compiles it.
 
