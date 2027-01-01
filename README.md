@@ -109,7 +109,7 @@ workflow: a PR could read them. The Windows smoke workflow stays unsigned on pur
 
 There are no environment variables or config files to fill in. Working hours and preferences
 are set in the widget's Settings window and stored in the encrypted database. The `.env.example`
-files in the repo root are leftovers from an unrelated stack and are not read by this app.
+file in the repo root is a leftover from an unrelated stack and is not read by this app.
 
 ## Contributing and security
 
