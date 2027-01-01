@@ -101,7 +101,10 @@ public partial class SummaryWindow : Window
                     ? new Kpi("OVERTIME", "+" + Hhmm(d.Overtime), "Beyond full day", green)
                     : d.Shortfall > TimeSpan.Zero
                         ? new Kpi("SHORTFALL", "-" + Hhmm(d.Shortfall), "Below full day", amber)
-                        : new Kpi("BALANCE", "00:00", "Exactly on target", navy));
+                        // Shortfall stays zero until the day is closed, so ask Remaining first.
+                        : d.Remaining > TimeSpan.Zero
+                            ? new Kpi("REMAINING", Hhmm(d.Remaining), "Day still open", navy)
+                            : new Kpi("BALANCE", "00:00", "Exactly on target", navy));
                 kpis.Add(new Kpi("STATUS", StatusWord(d.Completion),
                     d.PrimaryLocation?.ToString() ?? "Location not set",
                     d.Completion == DayCompletion.FullDayComplete ? green : navy));

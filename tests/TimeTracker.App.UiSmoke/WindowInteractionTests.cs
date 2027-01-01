@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Media;
 using TimeTracker.Core;
 
 namespace TimeTracker.App.UiSmoke;
@@ -149,6 +150,26 @@ public sealed class WindowInteractionTests : IDisposable
         Assert.Equal("Today", heading.Text);
         Dispose(window);
     });
+
+    [Fact]
+    public void Summary_open_day_short_of_the_full_day_shows_what_remains() => StaHost.Run(() =>
+    {
+        using var data = new TestData();             // started 09:05, 30 min break, now 15:30
+        var window = Open(new SummaryWindow(data.Model));
+
+        var texts = Texts(window).ToList();
+        Assert.Contains("REMAINING", texts);
+        Assert.Contains("02:35", texts);
+        Assert.DoesNotContain("Exactly on target", texts);
+        Dispose(window);
+    });
+
+    private static IEnumerable<string> Texts(DependencyObject root)
+    {
+        if (root is TextBlock block) yield return block.Text;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var text in Texts(VisualTreeHelper.GetChild(root, i))) yield return text;
+    }
 
     [Fact]
     public void Summary_previous_today_and_next_move_through_time_without_error() => StaHost.Run(() =>
