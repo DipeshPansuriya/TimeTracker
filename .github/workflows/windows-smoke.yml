@@ -5,7 +5,7 @@ name: Windows smoke
 #
 # This is a smoke test. It proves the installer does what it says on a clean runner profile
 # and that each window loads without an exception. It does not replace a person using the
-# app: layout, colours, focus, keyboard flow, the tray icon and the hotkey are not checked.
+# app: layout, colours, DPI scaling, real key presses and mouse clicks on the tray are not checked.
 
 on:
   push:
@@ -57,7 +57,8 @@ jobs:
 
       # Builds and loads every window on an STA thread with seeded data, then drives Settings,
       # Summary (day/week/month), Edit activity and the start-of-day prompt through UI Automation
-      # opens the nudge and location-note pop-ups and photographs each (issue #4). No synthetic keystrokes.
+      # opens the nudge and location-note pop-ups and photographs each (issue #4); checks the tray menu,
+      # the shortcut registration and tab order. No synthetic keystrokes.
       - name: Test (UI smoke, windows load and respond)
         if: ${{ !cancelled() }}
         env:
