@@ -17,6 +17,7 @@ public partial class ReviewWindow : Window
     public ReviewWindow(WidgetViewModel model)
     {
         InitializeComponent();
+        ScreenFit.Attach(this);
         _model = model;
         Render();
     }

@@ -25,6 +25,7 @@ public partial class SummaryWindow : Window
     public SummaryWindow(WidgetViewModel model)
     {
         InitializeComponent();
+        ScreenFit.Attach(this);
         _model = model;
         _anchor = model.Today;
         Render();

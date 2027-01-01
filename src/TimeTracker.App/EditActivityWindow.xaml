@@ -10,10 +10,27 @@
             <DropShadowEffect Color="#16181D" BlurRadius="28" ShadowDepth="6" Opacity="0.22"/>
         </Border.Effect>
 
-        <StackPanel>
-            <Border Height="3" Background="#F2A03D" CornerRadius="8,8,0,0"/>
+        <DockPanel>
+            <Border DockPanel.Dock="Top" Height="3" Background="#F2A03D" CornerRadius="8,8,0,0"/>
 
-            <StackPanel Margin="24,20,24,22">
+            <!-- declared first so it always has room; tabbed to after the content -->
+            <StackPanel DockPanel.Dock="Bottom" KeyboardNavigation.TabNavigation="Local"
+                        KeyboardNavigation.TabIndex="1" Margin="24,0,24,22">
+                <TextBlock x:Name="ErrorText" Foreground="#C0392B" FontSize="12"
+                           FontFamily="Segoe UI" Margin="0,0,0,10" Visibility="Collapsed"
+                           TextWrapping="Wrap"/>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="Cancel" Click="OnCancel" Style="{StaticResource DialogGhost}"
+                            Margin="0,0,8,0" IsCancel="True"/>
+                    <Button Content="Save" Click="OnConfirm"
+                            Style="{StaticResource DialogPrimary}" IsDefault="True"/>
+                </StackPanel>
+            </StackPanel>
+
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False"
+                          KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0">
+            <StackPanel Margin="24,20,24,0">
                 <TextBlock x:Name="HeadingText" Text="Edit activity" Foreground="#16181D"
                            FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
                 <TextBlock x:Name="IdText" Foreground="#6B7280" FontSize="11"
@@ -53,19 +70,8 @@
                 <TextBox x:Name="DescriptionBox" Style="{StaticResource DialogInput}"
                          AcceptsReturn="True" TextWrapping="Wrap" Height="56"
                          VerticalScrollBarVisibility="Auto"/>
-
-                <TextBlock x:Name="ErrorText" Foreground="#C0392B" FontSize="12"
-                           FontFamily="Segoe UI" Margin="0,0,0,10" Visibility="Collapsed"
-                           TextWrapping="Wrap"/>
-
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Cancel" Click="OnCancel" Style="{StaticResource DialogGhost}"
-                            Margin="0,0,8,0" IsCancel="True"/>
-                    <Button Content="Save" Click="OnConfirm"
-                            Style="{StaticResource DialogPrimary}" IsDefault="True"/>
-                </StackPanel>
             </StackPanel>
-
-        </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
     </Border>
 </Window>

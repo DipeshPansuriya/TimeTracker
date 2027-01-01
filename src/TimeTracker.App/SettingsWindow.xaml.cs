@@ -23,6 +23,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(WidgetViewModel model)
     {
         InitializeComponent();
+        ScreenFit.Attach(this);
         _model = model;
 
         BuildDayCheckboxes();

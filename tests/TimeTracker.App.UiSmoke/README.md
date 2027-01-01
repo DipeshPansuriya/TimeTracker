@@ -9,6 +9,9 @@ SetupWizardWindow and NewTaskWindow.
 first render, each window reaches `Loaded` with a non-empty size, and no exception escapes an
 event handler.
 
+**Short screens.** `WindowFitTests` fakes a low work area and checks that Settings, Review, Edit
+activity and Summary stay within it, keep their buttons inside the window and can scroll.
+
 **Interaction checks (issue #4, automated part).** `WindowInteractionTests` also drive the windows
 through WPF UI Automation (find a control by name, invoke a button, select a radio button, set a
 text box value; no synthetic keystrokes or mouse input) and assert the result:
