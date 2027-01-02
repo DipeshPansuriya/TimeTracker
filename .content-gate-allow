@@ -1,4 +1,6 @@
 LOCAL_TESTING
 BRANCH_POLICY
+CONTRIBUTING
 branch ruleset
 db\.key
+descriptive
