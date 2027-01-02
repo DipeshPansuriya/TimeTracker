@@ -1,1 +1,4 @@
-LOCAL_TESTING\|BRANCH_POLICY\|branch ruleset\|db\.key\n
+LOCAL_TESTING
+BRANCH_POLICY
+branch ruleset
+db\.key
