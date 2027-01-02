@@ -1,0 +1,5 @@
+# Content-gate allow list: patterns the checker must not block in this repo.
+# Each line is a regex matched against the finding text; a comment after # explains it.
+branch ruleset
+descriptive title
+Keep branch names
