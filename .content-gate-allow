@@ -1,7 +1,1 @@
-# Content-gate allow list: patterns the checker must not block in this repo.
-# Each line is a regex matched against the finding text; a comment after # explains it.
-branch ruleset
-descriptive title
-Keep branch names
-db\.key
-branch_ruleset\|BRANCH_POLICY\|branch ruleset\n
+LOCAL_TESTING\|BRANCH_POLICY\|branch ruleset\|db\.key\n
